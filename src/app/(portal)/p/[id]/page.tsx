@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { Weather } from "@/components/Weather";
 import { canSign } from "@/lib/access";
 import { ProjectTypeTags } from "@/components/ProjectTypes";
 import { notFound } from "next/navigation";
@@ -24,6 +26,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
 
   return (
     <>
+      <div className="job-head">
       <div>
         <div className="eyebrow">{r.project.address}</div>
         <h1>{r.project.name}</h1>
@@ -31,6 +34,8 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         {(r.project.description || r.project.current_phase) && (
           <p className="sub">{r.project.description}{r.project.description && r.project.current_phase ? ". " : ""}{r.project.current_phase && `Current phase: ${r.project.current_phase}.`}</p>
         )}
+      </div>
+      <Suspense fallback={null}><Weather address={r.project.address} /></Suspense>
       </div>
       <div className="stats">
         <div className="stat"><span>Waiting on you</span><b>{wait} {wait === 1 ? "decision" : "decisions"}</b></div>
