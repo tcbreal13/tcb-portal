@@ -151,6 +151,17 @@ export async function emailAccessRequested(d: { fullName: string; email: string;
     textVersion("New access request", [`${d.fullName} <${d.email}>`, `Project: ${d.projectHint || "—"}`, d.message], href));
 }
 
+/** Someone used their invite link and set a password: heads-up to Tim that the account is live. */
+export async function emailInviteAccepted(d: { fullName: string; email: string; projects: string[]; whenISO: string }) {
+  const href = `${SITE}/`;
+  const jobs = d.projects.length ? d.projects.join(", ") : "—";
+  return send([BUILDER_EMAIL], `[Portal] ${d.fullName} accepted the invite`,
+    layout({ eyebrow: "Builder notice", title: "Invite accepted", preheader: `${d.fullName} activated their portal account · ${jobs}`,
+      body: rows([["Name", esc(d.fullName)], ["Email", `<a href="mailto:${esc(d.email)}" style="color:${INK}">${esc(d.email)}</a>`], [d.projects.length === 1 ? "Project" : "Projects", esc(jobs)], ["Activated", esc(when(d.whenISO))]]) + `<p style="margin:0">They set a password and can now sign in. Their access is what you chose on the invite; change it any time under Clients &amp; access on the job.</p>`,
+      cta: { label: "Open the portal", href } }),
+    textVersion("Invite accepted", [`${d.fullName} <${d.email}> activated their portal account.`, `Projects: ${jobs}`, `Activated: ${when(d.whenISO)}`], href));
+}
+
 /** To the person who asked for access: we have it, Tim reviews it, the activation link comes next. */
 export async function emailRequestReceived(d: { fullName: string; email: string; projectHint: string }) {
   await send([d.email], "We received your portal access request",
