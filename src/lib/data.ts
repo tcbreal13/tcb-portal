@@ -152,8 +152,8 @@ export function recordForClaude(r: JobRecord) {
     scheduleTasks: r.tasks.filter((t) => t.show_client).map((t) => ({ phase: r.phases.find((p) => p.id === t.phase_id)?.name ?? "", task: t.title, start: t.start_date, finish: t.end_date, workDays: t.duration_days, who: t.assigned_to, status: t.status, milestone: t.duration_days === 0, note: t.notes })),
     lookAhead: r.lookahead.map((l) => ({ date: l.item_date, item: l.body })),
     dailyLogs: r.logs.slice(0, 20).map((l) => ({ date: l.log_date, weather: l.weather, crew: l.crew, note: l.note, photoCount: l.photos.length })),
-    budget: r.budget.map((b) => ({ category: b.category, budget: Number(b.budget), billed: Number(b.billed) })),
-    payApplications: r.payApps.map((p) => ({ number: p.number, periodEnding: p.period_ending, amount: Number(p.amount), status: p.status, statusDate: p.status_date, note: p.waiver_note, documentsOnPortal: [p.invoice_path && "pay app package (invoice, G702/G703, conditional waiver)", p.unconditional_waiver_path && "unconditional waiver"].filter(Boolean) })),
+    budget: r.budget.map((b) => ({ ...(b.budget_group ? { separateBudget: b.budget_group } : {}), category: b.category, budget: Number(b.budget), billed: Number(b.billed) })),
+    payApplications: r.payApps.map((p) => ({ ...(p.budget_group ? { separateBudget: p.budget_group } : {}), number: p.number, periodEnding: p.period_ending, amount: Number(p.amount), status: p.status, statusDate: p.status_date, note: p.waiver_note, documentsOnPortal: [p.invoice_path && "pay app package (invoice, G702/G703, conditional waiver)", p.unconditional_waiver_path && "unconditional waiver"].filter(Boolean) })),
     changeOrders: r.changeOrders.map((c) => ({ id: c.code, title: c.title, amount: Number(c.amount), status: c.status, sent: c.sent_date, decided: c.decided_date, paid: c.paid_date, description: c.description })),
     insuranceComparison: r.insurance && r.access.includes("insurance") ? {
       carrier: r.insurance.carrier, claimNumber: r.insurance.claim_number, dateOfLoss: r.insurance.date_of_loss, estimateDate: r.insurance.estimate_date,
