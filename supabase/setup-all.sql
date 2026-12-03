@@ -606,3 +606,7 @@ alter table change_orders add column if not exists paid_date date;
 
 -- 012: a note the client sees at the top of Budget & billing (scope basis, what the budget covers)
 alter table projects add column if not exists budget_note text not null default '';
+
+-- 017: separate budgets within one job (schedule of values + billing per budget_group)
+alter table budget_lines add column if not exists budget_group text not null default '';
+alter table pay_apps add column if not exists budget_group text not null default '';

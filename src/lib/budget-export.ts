@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from "pdf-lib";
 import { logoPng } from "@/lib/insurance-export";
 import type { BudgetLine, ChangeOrder, PayApp, Project } from "@/lib/types";
+import { groupBudget, hasBudgetGroups, groupTitle } from "@/lib/budget-groups";
 
 export interface BudgetExportInput {
   project: Project; budget: BudgetLine[]; payApps: PayApp[]; changeOrders: ChangeOrder[];
@@ -29,14 +30,21 @@ export function buildBudgetCsv({ project, budget, payApps, changeOrders, totals 
   ];
   if (project.budget_note) { out.push(row("Scope basis")); for (const l of project.budget_note.split("\n")) out.push(row("", l)); out.push(""); }
   out.push(row("Summary"), row("", "Original contract", totals.original.toFixed(2)), row("", "Approved change orders", totals.approvedCos.toFixed(2)), row("", "Revised contract", totals.revised.toFixed(2)), row("", "Billed to date", totals.billed.toFixed(2)), row("", "Remaining to bill", (totals.revised - totals.billed).toFixed(2)), "");
-  out.push(row("Budget by category"), row("Category", "Budget", "Billed", "Remaining", "Billed %"));
-  for (const b of budget) out.push(row(b.category, Number(b.budget).toFixed(2), Number(b.billed).toFixed(2), (Number(b.budget) - Number(b.billed)).toFixed(2), pct(Number(b.budget), Number(b.billed))));
-  out.push(row("Total", totals.budgetTotal.toFixed(2), totals.billed.toFixed(2), (totals.budgetTotal - totals.billed).toFixed(2), pct(totals.budgetTotal, totals.billed)), "");
-  if (payApps.length) {
-    out.push(row("Pay applications"), row("No.", "Period ending", "Amount", "Status", "Status date", "Note"));
-    for (const p of payApps) out.push(row(p.number, p.period_ending, Number(p.amount).toFixed(2), p.status, p.status_date ?? "", p.waiver_note));
-    out.push("");
+  const groups = groupBudget(budget, payApps), split = hasBudgetGroups(groups);
+  for (const g of groups) {
+    const name = groupTitle(g);
+    if (g.lines.length) {
+      out.push(row(split ? `${name} — schedule of values` : "Budget by category"), row("Category", "Budget", "Billed", "Remaining", "Billed %"));
+      for (const b of g.lines) out.push(row(b.category, Number(b.budget).toFixed(2), Number(b.billed).toFixed(2), (Number(b.budget) - Number(b.billed)).toFixed(2), pct(Number(b.budget), Number(b.billed))));
+      out.push(row(split ? `Total — ${name}` : "Total", g.budget.toFixed(2), g.billed.toFixed(2), (g.budget - g.billed).toFixed(2), pct(g.budget, g.billed)), "");
+    }
+    if (g.payApps.length) {
+      out.push(row(split ? `${name} — billing` : "Pay applications"), row("No.", "Period ending", "Amount", "Status", "Status date", "Note"));
+      for (const p of g.payApps) out.push(row(p.number, p.period_ending, Number(p.amount).toFixed(2), p.status, p.status_date ?? "", p.waiver_note));
+      out.push(row(split ? `Total invoiced — ${name}` : "Total invoiced", "", g.invoiced.toFixed(2), `${g.paid.toFixed(2)} paid`), "");
+    }
   }
+  if (split) out.push(row("Combined"), row("", "Budget", "Billed", "Remaining", "Invoiced"), row("Total", totals.budgetTotal.toFixed(2), totals.billed.toFixed(2), (totals.budgetTotal - totals.billed).toFixed(2), payApps.reduce((t, p) => t + Number(p.amount), 0).toFixed(2)), "");
   const approved = changeOrders.filter((c) => c.status === "approved");
   if (approved.length) {
     out.push(row("Approved change orders"), row("Code", "Title", "Amount", "Approved", "Paid"));
@@ -79,22 +87,34 @@ export async function buildBudgetXlsx({ project, budget, payApps, changeOrders, 
   for (const [l, v, b] of [["Original contract", totals.original, false], ["Approved change orders", totals.approvedCos, false], ["Revised contract", totals.revised, true], ["Billed to date", totals.billed, false], ["Remaining to bill", totals.revised - totals.billed, true]] as [string, number, boolean][]) { put(r, 1, l, { b }); put(r, 2, v, { fmt: money, b }); r++; }
   r++;
   const header = (cols: string[]) => { cols.forEach((h, i) => { put(r, i + 1, h, { b: true, size: 9, color: MUTED, align: i >= 1 ? "right" : "left" }); ws.getCell(r, i + 1).border = { bottom: { style: "medium", color: { argb: INK } } }; }); r++; };
-  put(r, 1, "BUDGET BY CATEGORY", { b: true, size: 11 }); r++;
-  header(["Category", "Budget", "Billed", "Remaining", "Billed %"]);
   const line = (label: string, b: number, bl: number, o: { bold?: boolean; fill?: string; top?: boolean } = {}) => {
     put(r, 1, label, { b: o.bold, fill: o.fill, wrap: true }); put(r, 2, b, { fmt: money, b: o.bold, fill: o.fill }); put(r, 3, bl, { fmt: money, b: o.bold, fill: o.fill }); put(r, 4, b - bl, { fmt: money, b: o.bold, fill: o.fill }); put(r, 5, b > 0 ? bl / b : 0, { fmt: "0%", b: o.bold, fill: o.fill, align: "right" });
     for (let k = 1; k <= 5; k++) ws.getCell(r, k).border = { bottom: { style: "hair", color: { argb: LINE } }, ...(o.top ? { top: { style: "thin", color: { argb: INK } } } : {}) };
     r++;
   };
-  for (const b of budget) line(b.category, Number(b.budget), Number(b.billed));
-  line("Total", totals.budgetTotal, totals.billed, { bold: true, fill: SUNK, top: true });
-  r++;
-  if (payApps.length) {
-    put(r, 1, "PAY APPLICATIONS", { b: true, size: 11 }); r++;
-    header(["Pay app", "Amount", "Status", "Status date", "", "Note"]); ws.getCell(r - 1, 6).alignment = { horizontal: "left" };
-    for (const p of payApps) { put(r, 1, `#${p.number} · period ending ${us(p.period_ending)}`); put(r, 2, Number(p.amount), { fmt: money }); put(r, 3, p.status === "paid" ? "Paid" : "Due", { align: "right" }); put(r, 4, us(p.status_date), { align: "right" }); put(r, 6, p.waiver_note, { size: 9, color: MUTED, wrap: true }); r++; }
-    const paid = payApps.filter((p) => p.status === "paid").reduce((t, p) => t + Number(p.amount), 0);
-    put(r, 1, "Total invoiced", { b: true, fill: SUNK }); put(r, 2, payApps.reduce((t, p) => t + Number(p.amount), 0), { fmt: money, b: true, fill: SUNK }); put(r, 3, `${paid.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} paid`, { fill: SUNK, align: "right" }); r += 2;
+  const groups = groupBudget(budget, payApps), split = hasBudgetGroups(groups);
+  for (const g of groups) {
+    const name = groupTitle(g);
+    if (g.lines.length) {
+      put(r, 1, split ? `${name.toUpperCase()} — SCHEDULE OF VALUES` : "BUDGET BY CATEGORY", { b: true, size: 11 }); r++;
+      header(["Category", "Budget", "Billed", "Remaining", "Billed %"]);
+      for (const b of g.lines) line(b.category, Number(b.budget), Number(b.billed));
+      line(split ? `Total — ${name}` : "Total", g.budget, g.billed, { bold: true, fill: SUNK, top: true });
+      r++;
+    }
+    if (g.payApps.length) {
+      put(r, 1, split ? `${name.toUpperCase()} — BILLING` : "PAY APPLICATIONS", { b: true, size: 11 }); r++;
+      header(["Pay app", "Amount", "Status", "Status date", "", "Note"]); ws.getCell(r - 1, 6).alignment = { horizontal: "left" };
+      for (const p of g.payApps) { put(r, 1, `#${p.number} · period ending ${us(p.period_ending)}`); put(r, 2, Number(p.amount), { fmt: money }); put(r, 3, p.status === "paid" ? "Paid" : "Due", { align: "right" }); put(r, 4, us(p.status_date), { align: "right" }); put(r, 6, p.waiver_note, { size: 9, color: MUTED, wrap: true }); r++; }
+      put(r, 1, split ? `Total invoiced — ${name}` : "Total invoiced", { b: true, fill: SUNK }); put(r, 2, g.invoiced, { fmt: money, b: true, fill: SUNK }); put(r, 3, `${g.paid.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} paid`, { fill: SUNK, align: "right" }); r += 2;
+    }
+  }
+  if (split) {
+    put(r, 1, "COMBINED", { b: true, size: 11 }); r++;
+    header(["", "Budget", "Billed", "Remaining", "Billed %"]);
+    for (const g of groups) line(groupTitle(g), g.budget, g.billed);
+    line("Total", totals.budgetTotal, totals.billed, { bold: true, fill: SUNK, top: true });
+    put(r, 1, "Total invoiced", { b: true }); put(r, 2, payApps.reduce((t, p) => t + Number(p.amount), 0), { fmt: money, b: true }); r += 2;
   }
   const approved = changeOrders.filter((c) => c.status === "approved");
   if (approved.length) {
@@ -152,14 +172,25 @@ export async function buildBudgetPdf({ project, budget, payApps, changeOrders, t
   }
   title("SUMMARY");
   for (const [l, v, b] of [["Original contract", totals.original, false], ["Approved change orders", totals.approvedCos, false], ["Revised contract", totals.revised, true], ["Billed to date", totals.billed, false], ["Remaining to bill", totals.revised - totals.billed, true]] as [string, number, boolean][]) { need(12); page.drawText(l, { x: M, y, size: 8.5, font: b ? B : F, color: INKc }); rt(usd(v), M + 260, y, 8.5, b ? B : F); y -= 12; }
-  title("BUDGET BY CATEGORY"); colHeader([["CATEGORY", 0], ["BUDGET", xA], ["BILLED", xB], ["REMAINING", xC], ["BILLED %", xD]]);
-  for (const b of budget) row(b.category, [[usd(Number(b.budget)), xA], [usd(Number(b.billed)), xB], [usd(Number(b.budget) - Number(b.billed)), xC], [`${pct(Number(b.budget), Number(b.billed))}%`, xD]]);
-  row("Total", [[usd(totals.budgetTotal), xA], [usd(totals.billed), xB], [usd(totals.budgetTotal - totals.billed), xC], [`${pct(totals.budgetTotal, totals.billed)}%`, xD]], "", { bold: true, fill: true, top: true });
-  if (payApps.length) {
-    title("PAY APPLICATIONS"); colHeader([["PAY APP", 0], ["AMOUNT", xA], ["STATUS", xB], ["DATE", xC]]);
-    for (const p of payApps) row(`#${p.number} - period ending ${us(p.period_ending)}`, [[usd(Number(p.amount)), xA], [p.status === "paid" ? "Paid" : "Due", xB], [us(p.status_date), xC]], p.waiver_note);
-    const paid = payApps.filter((p) => p.status === "paid").reduce((t, p) => t + Number(p.amount), 0);
-    row("Total invoiced", [[usd(payApps.reduce((t, p) => t + Number(p.amount), 0)), xA], [`${usd(paid)} paid`, xC]], "", { bold: true, fill: true, top: true });
+  const groups = groupBudget(budget, payApps), split = hasBudgetGroups(groups);
+  const budgetCells = (b: number, bl: number): [string, number][] => [[usd(b), xA], [usd(bl), xB], [usd(b - bl), xC], [`${pct(b, bl)}%`, xD]];
+  for (const g of groups) {
+    const name = clean(groupTitle(g));
+    if (g.lines.length) {
+      title(split ? `${name.toUpperCase()} - SCHEDULE OF VALUES` : "BUDGET BY CATEGORY"); colHeader([["CATEGORY", 0], ["BUDGET", xA], ["BILLED", xB], ["REMAINING", xC], ["BILLED %", xD]]);
+      for (const b of g.lines) row(b.category, budgetCells(Number(b.budget), Number(b.billed)));
+      row(split ? `Total - ${name}` : "Total", budgetCells(g.budget, g.billed), "", { bold: true, fill: true, top: true });
+    }
+    if (g.payApps.length) {
+      title(split ? `${name.toUpperCase()} - BILLING` : "PAY APPLICATIONS"); colHeader([["PAY APP", 0], ["AMOUNT", xA], ["STATUS", xB], ["DATE", xC]]);
+      for (const p of g.payApps) row(`#${p.number} - period ending ${us(p.period_ending)}`, [[usd(Number(p.amount)), xA], [p.status === "paid" ? "Paid" : "Due", xB], [us(p.status_date), xC]], p.waiver_note);
+      row(split ? `Total invoiced - ${name}` : "Total invoiced", [[usd(g.invoiced), xA], [`${usd(g.paid)} paid`, xC]], "", { bold: true, fill: true, top: true });
+    }
+  }
+  if (split) {
+    title("COMBINED"); colHeader([["", 0], ["BUDGET", xA], ["BILLED", xB], ["REMAINING", xC], ["BILLED %", xD]]);
+    for (const g of groups) row(groupTitle(g), budgetCells(g.budget, g.billed));
+    row("Total", budgetCells(totals.budgetTotal, totals.billed), "", { bold: true, fill: true, top: true });
   }
   const approved = changeOrders.filter((c) => c.status === "approved");
   if (approved.length) {

@@ -113,7 +113,7 @@ export async function postDailyLog(id: string, _p: R, f: FormData): Promise<R> {
 export async function saveBudgetLine(id: string, _p: R, f: FormData): Promise<R> {
   const { supabase } = await requireBuilder();
   const lineId = str(f, "line_id");
-  const row = { project_id: id, category: str(f, "category"), budget: num(f, "budget"), billed: num(f, "billed"), sort_order: Math.round(num(f, "sort_order")) };
+  const row = { project_id: id, category: str(f, "category"), budget_group: str(f, "budget_group"), budget: num(f, "budget"), billed: num(f, "billed"), sort_order: Math.round(num(f, "sort_order")) };
   if (!row.category) return { error: "Name the category." };
   const { error } = await (lineId ? supabase.from("budget_lines").update(row).eq("id", lineId) : supabase.from("budget_lines").insert(row));
   bust(id);
@@ -122,7 +122,7 @@ export async function saveBudgetLine(id: string, _p: R, f: FormData): Promise<R>
 export async function savePayApp(id: string, _p: R, f: FormData): Promise<R> {
   const { supabase } = await requireBuilder();
   const paId = str(f, "pa_id");
-  const row = { project_id: id, number: Math.round(num(f, "number")), period_ending: dateOrNull(f, "period_ending"), amount: num(f, "amount"), status: str(f, "status") === "paid" ? "paid" : "due", status_date: dateOrNull(f, "status_date"), waiver_note: str(f, "waiver_note") };
+  const row = { project_id: id, number: Math.round(num(f, "number")), period_ending: dateOrNull(f, "period_ending"), amount: num(f, "amount"), status: str(f, "status") === "paid" ? "paid" : "due", status_date: dateOrNull(f, "status_date"), waiver_note: str(f, "waiver_note"), budget_group: str(f, "budget_group") };
   if (!row.number || !row.period_ending) return { error: "A pay app needs a number and a period-ending date." };
 
   // Attached PDFs: invoice, G702/G703, conditional and unconditional waivers. Only replace a slot when a new file is chosen.

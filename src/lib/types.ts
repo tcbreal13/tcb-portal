@@ -17,8 +17,9 @@ export interface ScheduleTask {
 export interface LookaheadItem { id: string; item_date: string; body: string }
 export interface DailyLog { id: string; log_date: string; weather: string; crew: string; note: string; photos: LogPhoto[] }
 export interface LogPhoto { id: string; log_id: string; storage_path: string; caption: string; url?: string }
-export interface BudgetLine { id: string; category: string; budget: number; billed: number; sort_order: number }
+export interface BudgetLine { id: string; category: string; budget: number; billed: number; sort_order: number; budget_group: string }
 export interface PayApp {
+  budget_group: string;
   id: string; number: number; period_ending: string; amount: number; status: "due" | "paid"; status_date: string | null; waiver_note: string;
   invoice_path: string | null; payapp_path: string | null; conditional_waiver_path: string | null; unconditional_waiver_path: string | null;
 }
