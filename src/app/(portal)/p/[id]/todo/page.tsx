@@ -3,11 +3,14 @@ import { getViewer, requireSection } from "@/lib/data";
 import { fdate, todayISO } from "@/lib/format";
 import { Pill } from "@/components/Pill";
 import { AdminForm, DeleteButton } from "@/components/AdminForm";
-import { ROLE_LABEL, loadTodos, type Todo } from "@/lib/todos";
+import { PRIORITIES, PRIORITY_LABEL, ROLE_LABEL, loadTodos, type Todo } from "@/lib/todos";
 import { addTodo, deleteTodo } from "./actions";
 import { TodoCheck } from "./TodoCheck";
+import { PrioritySelect } from "./PrioritySelect";
 
 export const metadata = { title: "To-do" };
+
+const PRI_KIND = { high: "crit", medium: "warn", low: "idle" } as const;
 
 export default async function TodoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,6 +21,7 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
   const today = todayISO();
   const open = todos.filter((t) => !t.done);
   const overdue = open.filter((t) => t.due_date && t.due_date < today);
+  const high = open.filter((t) => t.priority === "high");
   const mine = viewAs ? [] : open.filter((t) => t.assignee_id === user.id);
   const known = new Set(people.map((p) => p.user_id));
   const orphans = todos.filter((t) => !known.has(t.assignee_id));
@@ -26,12 +30,12 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
     <>
       <div>
         <h1>To-do</h1>
-        <p className="sub">Who owes what to keep approvals moving. Everyone on this job sees every list; tick off your own items as you finish them.</p>
+        <p className="sub">Who owes what to keep approvals moving, highest priority first. Everyone on this job sees every list; tick off your own items as you finish them.</p>
       </div>
 
       <div className="stats">
         <div className="stat"><span>Open items</span><b>{open.length}</b><span>across {people.length} {people.length === 1 ? "person" : "people"}</span></div>
-        <div className="stat"><span>Overdue</span><b>{overdue.length}</b></div>
+        <div className="stat"><span>High priority</span><b>{high.length}</b>{overdue.length > 0 && <span>{overdue.length} overdue</span>}</div>
         {!viewAs && <div className="stat"><span>Yours</span><b>{mine.length}</b><span>{mine.length ? "open" : "nothing open"}</span></div>}
         <div className="stat"><span>Done</span><b>{todos.length - open.length}</b></div>
       </div>
@@ -51,14 +55,15 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
             </div>
             <div className="rows">
               {list.length === 0 && <p className="note" style={{ margin: "4px 0 0" }}>Nothing assigned yet.</p>}
-              {list.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs && (isBuilder || isMe)} canDelete={isBuilder && !viewAs} />)}
+              {list.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs && (isBuilder || isMe)} canEdit={isBuilder && !viewAs} />)}
             </div>
             {isBuilder && !viewAs && (
               <details style={{ marginTop: 10 }}>
                 <summary className="linkbtn" style={{ listStyle: "none" }}>Add an item for {p.full_name.split(" ")[0] || "this person"}</summary>
                 <AdminForm action={addTodo.bind(null, id, p.user_id)} submit="Add" reset>
+                  <label>What needs doing</label><input name="title" type="text" required maxLength={300} placeholder="Sign and return the Environmental Protection Measures sheet" />
                   <div className="grid2">
-                    <div><label>What needs doing</label><input name="title" type="text" required maxLength={300} placeholder="Sign and return the Environmental Protection Measures sheet" /></div>
+                    <div><label>Priority</label><select name="priority" defaultValue="medium">{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
                     <div><label>Due (optional)</label><input name="due_date" type="date" /></div>
                   </div>
                 </AdminForm>
@@ -71,14 +76,14 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
       {isBuilder && orphans.length > 0 && (
         <section className="panel">
           <h2>No longer on this job</h2>
-          <div className="rows">{orphans.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs} canDelete={!viewAs} />)}</div>
+          <div className="rows">{orphans.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs} canEdit={!viewAs} />)}</div>
         </section>
       )}
     </>
   );
 }
 
-function Item({ id, t, today, canTick, canDelete }: { id: string; t: Todo; today: string; canTick: boolean; canDelete: boolean }) {
+function Item({ id, t, today, canTick, canEdit }: { id: string; t: Todo; today: string; canTick: boolean; canEdit: boolean }) {
   const late = !t.done && !!t.due_date && t.due_date < today;
   return (
     <div className={`row todo${t.done ? " done" : ""}`}>
@@ -88,7 +93,10 @@ function Item({ id, t, today, canTick, canDelete }: { id: string; t: Todo; today
         {(t.due_date || t.done) && <div className="d">{t.done ? `Done${t.done_at ? ` ${fdate(t.done_at)}` : ""}` : `Due ${fdate(t.due_date)}`}</div>}
       </div>
       {late && <Pill kind="crit">Overdue</Pill>}
-      {canDelete && <DeleteButton onDelete={deleteTodo.bind(null, id, t.id)} label="Remove" />}
+      {canEdit && !t.done
+        ? <PrioritySelect projectId={id} todoId={t.id} value={t.priority} />
+        : <Pill kind={t.done ? "idle" : PRI_KIND[t.priority] ?? "warn"}>{PRIORITY_LABEL[t.priority] ?? "Medium"}</Pill>}
+      {canEdit && <DeleteButton onDelete={deleteTodo.bind(null, id, t.id)} label="Remove" />}
     </div>
   );
 }

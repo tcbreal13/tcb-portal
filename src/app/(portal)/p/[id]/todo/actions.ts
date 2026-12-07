@@ -5,6 +5,7 @@ import { getViewer } from "@/lib/data";
 import { requireBuilder, str, dateOrNull } from "@/lib/builder";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailTodoAssigned } from "@/lib/email";
+import { isPriority, type Priority } from "@/lib/todos";
 
 type R = { error?: string; ok?: string } | null;
 const bust = (id: string) => revalidatePath(`/p/${id}`, "layout");
@@ -16,7 +17,9 @@ export async function addTodo(projectId: string, assigneeId: string, _p: R, f: F
   const title = str(f, "title").slice(0, 300);
   if (!title) return { error: "Write what needs doing." };
   const due = dateOrNull(f, "due_date");
-  const { data: row, error } = await supabase.from("todos").insert({ project_id: projectId, assignee_id: assigneeId, title, due_date: due, created_by: user.id }).select("id").single();
+  const p = str(f, "priority");
+  const priority: Priority = isPriority(p) ? p : "medium";
+  const { data: row, error } = await supabase.from("todos").insert({ project_id: projectId, assignee_id: assigneeId, title, due_date: due, priority, created_by: user.id }).select("id").single();
   bust(projectId);
   if (error || !row) return { error: error?.message ?? "Could not add it." };
   if (assigneeId === user.id) return { ok: "Added." }; // your own list: no email to yourself, reminders still apply
@@ -31,7 +34,7 @@ export async function addTodo(projectId: string, assigneeId: string, _p: R, f: F
     ]);
     const to = u?.user?.email;
     if (!to) return { ok: "Added. No email address on file, so nothing was sent." };
-    const sent = await emailTodoAssigned({ to, name: who?.full_name ?? "", projectId, projectName: job?.name ?? "your project", title, due });
+    const sent = await emailTodoAssigned({ to, name: who?.full_name ?? "", projectId, projectName: job?.name ?? "your project", title, due, priority });
     if (!sent) return { ok: "Added. The email could not be sent." };
     await supabase.from("todos").update({ notified_at: new Date().toISOString() }).eq("id", row.id);
     return { ok: `Added and emailed to ${who?.full_name || "them"}.` };
@@ -39,6 +42,14 @@ export async function addTodo(projectId: string, assigneeId: string, _p: R, f: F
     console.error("todo email failed", e);
     return { ok: "Added. The email could not be sent." };
   }
+}
+
+/** Tim changes how urgent an item is. */
+export async function setTodoPriority(projectId: string, todoId: string, priority: Priority) {
+  const { supabase, viewAs } = await requireBuilder();
+  if (viewAs || !isPriority(priority)) return;
+  await supabase.from("todos").update({ priority }).eq("id", todoId).eq("project_id", projectId);
+  bust(projectId);
 }
 
 export async function deleteTodo(projectId: string, todoId: string) {
