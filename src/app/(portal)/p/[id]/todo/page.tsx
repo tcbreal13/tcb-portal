@@ -1,0 +1,94 @@
+import { notFound } from "next/navigation";
+import { getViewer, requireSection } from "@/lib/data";
+import { fdate, todayISO } from "@/lib/format";
+import { Pill } from "@/components/Pill";
+import { AdminForm, DeleteButton } from "@/components/AdminForm";
+import { ROLE_LABEL, loadTodos, type Todo } from "@/lib/todos";
+import { addTodo, deleteTodo } from "./actions";
+import { TodoCheck } from "./TodoCheck";
+
+export const metadata = { title: "To-do" };
+
+export default async function TodoPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [r, { supabase, profile, user, viewAs }] = await Promise.all([requireSection(id, "predev"), getViewer()]);
+  if (!r || !(r.project.project_types ?? []).includes("Pre-Development")) notFound();
+  const isBuilder = profile.role === "builder";
+  const { todos, people } = await loadTodos(supabase, id);
+  const today = todayISO();
+  const open = todos.filter((t) => !t.done);
+  const overdue = open.filter((t) => t.due_date && t.due_date < today);
+  const mine = viewAs ? [] : open.filter((t) => t.assignee_id === user.id);
+  const known = new Set(people.map((p) => p.user_id));
+  const orphans = todos.filter((t) => !known.has(t.assignee_id));
+
+  return (
+    <>
+      <div>
+        <h1>To-do</h1>
+        <p className="sub">Who owes what to keep approvals moving. Everyone on this job sees every list; tick off your own items as you finish them.</p>
+      </div>
+
+      <div className="stats">
+        <div className="stat"><span>Open items</span><b>{open.length}</b><span>across {people.length} {people.length === 1 ? "person" : "people"}</span></div>
+        <div className="stat"><span>Overdue</span><b>{overdue.length}</b></div>
+        {!viewAs && <div className="stat"><span>Yours</span><b>{mine.length}</b><span>{mine.length ? "open" : "nothing open"}</span></div>}
+        <div className="stat"><span>Done</span><b>{todos.length - open.length}</b></div>
+      </div>
+
+      {people.map((p) => {
+        const list = todos.filter((t) => t.assignee_id === p.user_id);
+        const openN = list.filter((t) => !t.done).length;
+        const isMe = !viewAs && p.user_id === user.id;
+        return (
+          <section key={p.user_id} className="panel">
+            <div className="row nt">
+              <div className="grow">
+                <h2 style={{ margin: 0 }}>{p.full_name || "Unnamed"}{isMe ? " (you)" : ""}</h2>
+                <div className="d">{ROLE_LABEL[p.member_role] ?? p.member_role}</div>
+              </div>
+              <Pill kind={openN ? "warn" : "good"}>{openN ? `${openN} open` : "All clear"}</Pill>
+            </div>
+            <div className="rows">
+              {list.length === 0 && <p className="note" style={{ margin: "4px 0 0" }}>Nothing assigned yet.</p>}
+              {list.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs && (isBuilder || isMe)} canDelete={isBuilder && !viewAs} />)}
+            </div>
+            {isBuilder && !viewAs && (
+              <details style={{ marginTop: 10 }}>
+                <summary className="linkbtn" style={{ listStyle: "none" }}>Add an item for {p.full_name.split(" ")[0] || "this person"}</summary>
+                <AdminForm action={addTodo.bind(null, id, p.user_id)} submit="Add" reset>
+                  <div className="grid2">
+                    <div><label>What needs doing</label><input name="title" type="text" required maxLength={300} placeholder="Sign and return the Environmental Protection Measures sheet" /></div>
+                    <div><label>Due (optional)</label><input name="due_date" type="date" /></div>
+                  </div>
+                </AdminForm>
+              </details>
+            )}
+          </section>
+        );
+      })}
+
+      {isBuilder && orphans.length > 0 && (
+        <section className="panel">
+          <h2>No longer on this job</h2>
+          <div className="rows">{orphans.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs} canDelete={!viewAs} />)}</div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function Item({ id, t, today, canTick, canDelete }: { id: string; t: Todo; today: string; canTick: boolean; canDelete: boolean }) {
+  const late = !t.done && !!t.due_date && t.due_date < today;
+  return (
+    <div className={`row todo${t.done ? " done" : ""}`}>
+      <TodoCheck projectId={id} todoId={t.id} done={t.done} canTick={canTick} label={t.title} />
+      <div className="grow">
+        <div className="t">{t.title}</div>
+        {(t.due_date || t.done) && <div className="d">{t.done ? `Done${t.done_at ? ` ${fdate(t.done_at)}` : ""}` : `Due ${fdate(t.due_date)}`}</div>}
+      </div>
+      {late && <Pill kind="crit">Overdue</Pill>}
+      {canDelete && <DeleteButton onDelete={deleteTodo.bind(null, id, t.id)} label="Remove" />}
+    </div>
+  );
+}

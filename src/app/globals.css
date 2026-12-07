@@ -226,3 +226,11 @@ details.panel[open] summary{margin-bottom:10px}
 .wx-day.wet{background:var(--warn-soft)}
 .wx-day.wet .wx-rain{color:var(--warn);font-weight:600}
 @media (max-width:760px){.wx{width:100%}}
+
+/* To-do lists */
+.todo{align-items:flex-start;flex-wrap:nowrap}
+.todo .grow{flex:1 1 0}
+.todo-box{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--ink);cursor:pointer}
+.todo-box:disabled{cursor:default}
+.todo.done .t{font-weight:500;color:var(--muted);text-decoration:line-through}
+@media (max-width:560px){.todo{flex-wrap:wrap}.todo .grow{flex-basis:60%}}

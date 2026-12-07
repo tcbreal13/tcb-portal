@@ -197,3 +197,30 @@ export async function emailPredevSuggestion(d: { projectId: string | null; proje
       cta: { label: d.projectId ? "Review on the portal" : "File it", href } }),
     textVersion(title, [`Job: ${d.projectName ?? "not matched"}`, `Agency: ${d.agency ?? "not sure"}`, `From: ${d.from}`, `Subject: ${d.subject}`, `Draft: ${d.summary}`], href));
 }
+
+/* ---------- to-do lists ---------- */
+const dueLabel = (due: string | null) => (due ? new Date(due + "T00:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "No date set");
+
+/** A new to-do was assigned: the request goes to the person it belongs to. */
+export async function emailTodoAssigned(d: { to: string; name: string; projectId: string; projectName: string; title: string; due: string | null }) {
+  const href = `${SITE}/p/${d.projectId}/todo`;
+  return send([d.to], `To-do for ${d.projectName}: ${d.title}`.slice(0, 180),
+    layout({ eyebrow: d.projectName, title: "New to-do for you", preheader: d.title,
+      body: `<p style="margin:0 0 4px">Hi ${first(d.name)}, this was added to your list on ${esc(d.projectName)}:</p>${rows([["To-do", `<strong>${esc(d.title)}</strong>`], ["Due", esc(dueLabel(d.due))]])}<p style="margin:0">Tick it off on the portal when it's done. Until then you'll get a reminder every three days.</p>`,
+      cta: { label: "Open my to-do list", href } }),
+    textVersion("New to-do for you", [`Project: ${d.projectName}`, `To-do: ${d.title}`, `Due: ${dueLabel(d.due)}`, "Tick it off on the portal when it's done. Until then you'll get a reminder every three days."], href));
+}
+
+/** Reminder: everything still open for one person on one job that is due for a nudge. */
+export async function emailTodoReminder(d: { to: string; name: string; projectId: string; projectName: string; today: string; items: { title: string; due: string | null }[] }) {
+  const href = `${SITE}/p/${d.projectId}/todo`;
+  const n = d.items.length;
+  const late = (due: string | null) => !!due && due < d.today;
+  const list = rows(d.items.map((i) => [late(i.due) ? "Overdue" : "Open", `<strong>${esc(i.title)}</strong><br><span class="mu" style="color:${MUTED};font-size:13px">Due: ${esc(dueLabel(i.due))}</span>`]));
+  const title = n === 1 ? "Reminder: 1 open to-do" : `Reminder: ${n} open to-dos`;
+  return send([d.to], `${title} — ${d.projectName}`,
+    layout({ eyebrow: d.projectName, title, preheader: d.items.map((i) => i.title).join(" · "),
+      body: `<p style="margin:0 0 4px">Hi ${first(d.name)}, ${n === 1 ? "this is" : "these are"} still open on your list for ${esc(d.projectName)}:</p>${list}<p style="margin:0">Tick ${n === 1 ? "it" : "each one"} off on the portal once done and the reminders stop. If something is blocked, just reply to this email.</p>`,
+      cta: { label: "Open my to-do list", href } }),
+    textVersion(title, [`Project: ${d.projectName}`, ...d.items.map((i) => `- ${i.title} (${late(i.due) ? "overdue, " : ""}due: ${dueLabel(i.due)})`), "Tick each one off on the portal once done and the reminders stop."], href));
+}
