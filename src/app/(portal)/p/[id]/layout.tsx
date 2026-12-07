@@ -3,18 +3,23 @@ import { canSign, firstAllowedPath, TIERS, type Tier } from "@/lib/access";
 import { startViewAs } from "../../view-as-actions";
 import { SideNav, type NavItem } from "@/components/SideNav";
 import { getJobRecord, getViewer, openSelections, pendingCos } from "@/lib/data";
+import { myOpenTodos } from "@/lib/todos";
 
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ profile, viewAs }, record] = await Promise.all([getViewer(), getJobRecord(id)]);
+  const [{ profile, viewAs, supabase, user }, record] = await Promise.all([getViewer(), getJobRecord(id)]);
   if (!record) notFound();
   const base = `/p/${id}`;
+  // To-do lists ride with Pre-development: same jobs, same people.
+  const predev = record.access.includes("predev") && (record.project.project_types ?? []).includes("Pre-Development");
+  const myTodos = predev && !viewAs ? await myOpenTodos(supabase, id, user.id) : 0;
 
   // Only the sections this viewer may see (builders see all). Messages are always on. "Ask Claude" is off for now.
   const can = (k: string) => record.access.includes(k);
   const client: NavItem[] = [
     can("overview") && { href: base, label: "Overview" },
-    can("predev") && (record.project.project_types ?? []).includes("Pre-Development") && { href: `${base}/predev`, label: "Pre-development" },
+    predev && { href: `${base}/predev`, label: "Pre-development" },
+    predev && { href: `${base}/todo`, label: "To-do", count: myTodos },
     can("schedule") && { href: `${base}/schedule`, label: "Schedule" },
     can("logs") && { href: `${base}/logs`, label: "Daily logs & photos" },
     can("budget") && { href: `${base}/budget`, label: "Budget & billing" },
