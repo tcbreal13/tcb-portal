@@ -198,6 +198,37 @@ export async function emailPredevSuggestion(d: { projectId: string | null; proje
     textVersion(title, [`Job: ${d.projectName ?? "not matched"}`, `Agency: ${d.agency ?? "not sure"}`, `From: ${d.from}`, `Subject: ${d.subject}`, `Draft: ${d.summary}`], href));
 }
 
+/* ---------- vendor invoices (pre-development jobs) ---------- */
+
+/** A vendor submitted an invoice: heads-up to Tim. */
+export async function emailInvoiceSubmitted(d: { vendorName: string; vendorEmail: string | null | undefined; projectId: string; projectName: string; invoiceNumber: string; amountLabel: string; invoiceDate: string }) {
+  const href = `${SITE}/p/${d.projectId}/manage/invoices`;
+  return send([BUILDER_EMAIL], `[Portal] ${d.projectName}: invoice ${d.invoiceNumber} from ${d.vendorName} (${d.amountLabel})`.slice(0, 180),
+    layout({ eyebrow: "Builder notice", title: "New vendor invoice", preheader: `${d.vendorName} · ${d.invoiceNumber} · ${d.amountLabel}`,
+      body: rows([["Project", esc(d.projectName)], ["From", `${esc(d.vendorName)}<br><span class="mu" style="color:${MUTED};font-size:13px">${esc(d.vendorEmail ?? "no email")}</span>`], ["Invoice", `<strong>${esc(d.invoiceNumber)}</strong>`], ["Amount", `<strong>${esc(d.amountLabel)}</strong>`], ["Invoice date", esc(dueLabel(d.invoiceDate))]]) + `<p style="margin:0">It is waiting for your review. Approve it, mark it paid or send it back; the vendor is emailed each time.</p>`,
+      cta: { label: "Review invoice", href } }),
+    textVersion("New vendor invoice", [`Project: ${d.projectName}`, `From: ${d.vendorName}`, `Invoice: ${d.invoiceNumber}`, `Amount: ${d.amountLabel}`, `Invoice date: ${dueLabel(d.invoiceDate)}`], href));
+}
+
+/** Tim approved, paid or sent back an invoice: the vendor is told where it stands. */
+export async function emailInvoiceStatus(d: { to: string; vendorName: string; projectId: string; projectName: string; invoiceNumber: string; amountLabel: string; status: string; note: string; paidDate: string | null }) {
+  const href = `${SITE}/p/${d.projectId}/invoices`;
+  const paid = d.status === "paid", back = d.status === "returned";
+  const title = paid ? "Your invoice has been paid" : back ? "Your invoice was sent back" : "Your invoice is approved for payment";
+  const state = paid ? chip("Paid") : back ? chip("Sent back", "#F6DDDA", "#A8322A") : chip("Approved");
+  const pairs: [string, string][] = [["Project", esc(d.projectName)], ["Invoice", `<strong>${esc(d.invoiceNumber)}</strong>`], ["Amount", esc(d.amountLabel)], ["Status", state]];
+  if (paid) pairs.push(["Paid on", esc(dueLabel(d.paidDate))]);
+  if (d.note) pairs.push([paid ? "Payment" : "Note from TCB", esc(d.note)]);
+  const closing = paid ? "Thank you. If the payment hasn't reached you within a few days, reply to this email."
+    : back ? "Fix what the note describes and submit the corrected invoice on the portal. It is not in line for payment until then."
+    : "It is now in line for payment. You'll get another email when it is paid.";
+  return send([d.to], `${paid ? "Paid" : back ? "Sent back" : "Approved"}: invoice ${d.invoiceNumber} — ${d.projectName}`.slice(0, 180),
+    layout({ eyebrow: d.projectName, title, preheader: `Invoice ${d.invoiceNumber} · ${d.amountLabel}`,
+      body: `<p style="margin:0 0 4px">Hi ${first(d.vendorName)},</p>${rows(pairs)}<p style="margin:0">${closing}</p>`,
+      cta: { label: "Open my invoices", href } }),
+    textVersion(title, [`Project: ${d.projectName}`, `Invoice: ${d.invoiceNumber}`, `Amount: ${d.amountLabel}`, ...(paid ? [`Paid on: ${dueLabel(d.paidDate)}`] : []), ...(d.note ? [`${paid ? "Payment" : "Note from TCB"}: ${d.note}`] : []), closing], href));
+}
+
 /* ---------- to-do lists ---------- */
 const dueLabel = (due: string | null) => (due ? new Date(due + "T00:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "No date set");
 
