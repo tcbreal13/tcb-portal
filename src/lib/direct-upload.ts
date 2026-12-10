@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
  * Where a form's files go. `prefix` may hold {field} placeholders filled from the form (e.g. "{number}").
  * Files go browser → Supabase Storage directly, so Vercel's ~4.5 MB request limit never applies.
  */
-export interface UploadTarget { bucket: "photos" | "documents"; prefix: string; maxMB?: number }
+export interface UploadTarget { bucket: "photos" | "documents" | "vendor-invoices"; prefix: string; maxMB?: number }
 
 export const MAX_UPLOAD_MB = 50; // Supabase caps single files at 50 MB while the spend cap is on
 const safe = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80);

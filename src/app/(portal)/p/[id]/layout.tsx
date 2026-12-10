@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
-import { canSign, firstAllowedPath, TIERS, type Tier } from "@/lib/access";
+import { canSign, canSubmitInvoices, firstAllowedPath, isPredevJob, TIERS, type Tier } from "@/lib/access";
 import { startViewAs } from "../../view-as-actions";
 import { SideNav, type NavItem } from "@/components/SideNav";
 import { getJobRecord, getViewer, openSelections, pendingCos } from "@/lib/data";
 import { myOpenTodos } from "@/lib/todos";
+import { invoicesToReview } from "@/lib/invoices";
 
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -13,6 +14,10 @@ export default async function ProjectLayout({ children, params }: { children: Re
   // To-do lists ride with Pre-development: same jobs, same people.
   const predev = record.access.includes("predev") && (record.project.project_types ?? []).includes("Pre-Development");
   const myTodos = predev && !viewAs ? await myOpenTodos(supabase, id, user.id) : 0;
+  // Vendor invoices: pre-development jobs only. Vendors, consultants and architects submit; Tim reviews; clients never see them.
+  const predevJob = isPredevJob(record.project.project_types);
+  const invoices = canSubmitInvoices(record.tier, record.project.project_types);
+  const toReview = predevJob && profile.role === "builder" ? await invoicesToReview(supabase, id) : 0;
 
   // Only the sections this viewer may see (builders see all). Messages are always on. "Ask Claude" is off for now.
   const can = (k: string) => record.access.includes(k);
@@ -27,6 +32,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
     can("changes") && { href: `${base}/changes`, label: "Change orders", count: pendingCos(record).length },
     can("selections") && { href: `${base}/selections`, label: "Selections", count: !canSign(record.tier) ? 0 : openSelections(record).length },
     can("documents") && { href: `${base}/docs`, label: "Documents" },
+    invoices && { href: `${base}/invoices`, label: "Invoices" },
     { href: `${base}/messages`, label: "Messages" },
   ].filter(Boolean) as NavItem[];
   const builder: NavItem[] | undefined = profile.role === "builder" ? [
@@ -35,6 +41,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
     { href: `${base}/manage/logs`, label: "Post a daily log" },
     { href: `${base}/manage/schedule`, label: "Schedule" },
     { href: `${base}/manage/budget`, label: "Budget & pay apps" },
+    ...(predevJob ? [{ href: `${base}/manage/invoices`, label: "Vendor invoices", count: toReview }] : []),
     { href: `${base}/manage/insurance`, label: "Insurance comparison" },
     { href: `${base}/manage/changes`, label: "Change orders" },
     { href: `${base}/manage/selections`, label: "Selections" },
@@ -51,7 +58,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
           <div className="viewas">
             <div className="grp">View as</div>
             {(Object.keys(TIERS) as Tier[]).map((t) => (
-              <form key={t} action={startViewAs.bind(null, t, firstAllowedPath(base, TIERS[t].sections))}>
+              <form key={t} action={startViewAs.bind(null, t, firstAllowedPath(base, TIERS[t].sections, canSubmitInvoices(t, record.project.project_types)))}>
                 <button className="viewas-btn">{TIERS[t].label}</button>
               </form>
             ))}

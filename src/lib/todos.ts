@@ -9,8 +9,8 @@ export const isPriority = (v: unknown): v is Priority => v === "high" || v === "
 export interface Todo { id: string; project_id: string; assignee_id: string; title: string; due_date: string | null; priority: Priority; done: boolean; done_at: string | null; notified_at: string | null; last_reminded_at: string | null; reminder_count: number; sort_order: number; created_at: string }
 export interface Person { user_id: string; full_name: string; member_role: string }
 
-export const ROLE_LABEL: Record<string, string> = { builder: "TCB", client: "Client", architect: "Architect / Designer", consultant: "Consultant" };
-const ROLE_ORDER = ["builder", "client", "architect", "consultant"];
+export const ROLE_LABEL: Record<string, string> = { builder: "TCB", client: "Client", architect: "Architect / Designer", consultant: "Consultant", vendor: "Vendor" };
+const ROLE_ORDER = ["builder", "client", "architect", "consultant", "vendor"];
 
 /** Open items first; within those, high priority before medium before low, then by due date (undated last). */
 export function sortTodos<T extends Pick<Todo, "done" | "priority" | "due_date" | "created_at">>(list: T[]): T[] {

@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { normalizeFolder } from "@/lib/doc-folders";
-import { ALL_SECTIONS, TIERS, firstAllowedPath, isTier, type SectionKey, type Tier } from "@/lib/access";
+import { ALL_SECTIONS, TIERS, canSubmitInvoices, firstAllowedPath, isTier, type SectionKey, type Tier } from "@/lib/access";
 import { cookies } from "next/headers";
 
 /** Cookie Tim sets with "View as": the portal then renders as that role would see it. Builders only. */
@@ -175,6 +175,6 @@ export function recordForClaude(r: JobRecord) {
 export async function requireSection(projectId: string, key: SectionKey): Promise<JobRecord> {
   const r = await getJobRecord(projectId);
   if (!r) notFound();
-  if (!r.access.includes(key)) redirect(firstAllowedPath(`/p/${projectId}`, r.access));
+  if (!r.access.includes(key)) redirect(firstAllowedPath(`/p/${projectId}`, r.access, canSubmitInvoices(r.tier, r.project.project_types)));
   return r;
 }
