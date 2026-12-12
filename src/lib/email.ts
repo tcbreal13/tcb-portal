@@ -260,3 +260,33 @@ export async function emailTodoReminder(d: { to: string; name: string; projectId
       cta: { label: "Open my to-do list", href } }),
     textVersion(title, [`Project: ${d.projectName}`, ...d.items.map((i) => `- [${PRI_NAME[i.priority ?? "medium"] ?? "Medium"}] ${i.title} (${late(i.due) ? "overdue, " : ""}due: ${dueLabel(i.due)})`), "Tick each one off on the portal once done and the reminders stop."], href));
 }
+
+/* ---------- Job thread messages ---------- */
+const para = (t: string) => esc(t).replace(/\n/g, "<br>");
+/** A quoted message, in the portal's sunk panel with the yellow rule. */
+const quote = (t: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0"><tr><td class="yl" style="background:${YELLOW};width:4px;font-size:0">&nbsp;</td><td class="ink" style="padding:12px 14px;border:1px solid ${LINE};border-left:0;font:400 15px/1.5 ${FONT};color:${INK}">${para(t)}</td></tr></table>`;
+
+/** Someone on the job (client, architect, consultant, vendor) posted: tell the builder, with Claude's suggested reply if there is one. */
+export async function emailMessageToBuilder(d: { senderName: string; senderRole: string; projectId: string; projectName: string; body: string; draft: string; note: string }) {
+  const href = `${SITE}/p/${d.projectId}/messages`;
+  const who = d.senderName || "Someone";
+  const draftHtml = d.draft
+    ? `<p style="margin:18px 0 0"><strong>Suggested reply</strong> (not sent). Review it on the portal, edit if needed, then send:</p>${quote(d.draft)}${d.note ? `<p class="mu" style="margin:0;color:${MUTED};font-size:13px">Check before sending: ${esc(d.note)}</p>` : ""}`
+    : `<p class="mu" style="margin:14px 0 0;color:${MUTED};font-size:13px">No suggested reply could be drafted for this one.</p>`;
+  return send([BUILDER_EMAIL], `[Portal] ${d.projectName}: message from ${who}`.slice(0, 180),
+    layout({ eyebrow: d.projectName, title: `New message from ${who}`, preheader: d.body.slice(0, 140),
+      body: `<p style="margin:0">${esc(who)}${d.senderRole ? ` (${esc(d.senderRole)})` : ""} wrote on the job thread:</p>${quote(d.body)}${draftHtml}<p class="mu" style="margin:14px 0 0;color:${MUTED};font-size:13px">It is also on your to-do list for this job and comes off when you reply.</p>`,
+      cta: { label: d.draft ? "Review and send" : "Open messages", href } }),
+    textVersion(`New message from ${who}`, [`Project: ${d.projectName}`, "", d.body, ...(d.draft ? ["", "Suggested reply (not sent):", d.draft, ...(d.note ? [`Check before sending: ${d.note}`] : [])] : [])], href));
+}
+
+/** The builder posted on the job thread: tell one person on the job. */
+export async function emailMessageToMember(d: { to: string; name: string; senderName: string; projectId: string; projectName: string; body: string }) {
+  const href = `${SITE}/p/${d.projectId}/messages`;
+  const who = d.senderName || "TCB";
+  return send([d.to], `New message from ${who} — ${d.projectName}`.slice(0, 180),
+    layout({ eyebrow: d.projectName, title: `New message from ${who}`, preheader: d.body.slice(0, 140),
+      body: `<p style="margin:0">Hi ${first(d.name)}, ${esc(who)} posted on the ${esc(d.projectName)} thread:</p>${quote(d.body)}<p style="margin:0">Reply on the portal so it stays on the job record.</p>`,
+      cta: { label: "Open messages", href } }),
+    textVersion(`New message from ${who}`, [`Project: ${d.projectName}`, "", d.body, "", "Reply on the portal so it stays on the job record."], href));
+}

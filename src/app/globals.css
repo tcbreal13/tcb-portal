@@ -107,6 +107,9 @@ tfoot td{font-weight:700;border-bottom:0;border-top:1px solid var(--ink)}
 .msg .meta{display:block;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:2px}
 .compose{display:flex;gap:8px;margin-top:12px}
 .compose input{flex:1;min-width:0}
+.draft{margin-top:14px;padding:12px;border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--sunk)}
+.draft label{margin-top:0}
+.draft textarea{min-height:96px}
 input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=file],textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;width:100%}
 textarea{min-height:140px;resize:vertical;line-height:1.5}
 label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}

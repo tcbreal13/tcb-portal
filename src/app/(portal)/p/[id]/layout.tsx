@@ -13,7 +13,12 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const base = `/p/${id}`;
   // To-do lists ride with Pre-development: same jobs, same people.
   const predev = record.access.includes("predev") && (record.project.project_types ?? []).includes("Pre-Development");
-  const myTodos = predev && !viewAs ? await myOpenTodos(supabase, id, user.id) : 0;
+  // TCB also gets private "reply to this message" to-dos on any job, so the builder's own count is looked up everywhere.
+  const isBuilder = profile.role === "builder" && !viewAs;
+  const myTodos = (predev || isBuilder) && !viewAs ? await myOpenTodos(supabase, id, user.id) : 0;
+  const showTodo = predev || (isBuilder && myTodos > 0);
+  // Messages waiting on a reply from TCB (builder only).
+  const toReply = isBuilder ? ((await supabase.from("message_drafts").select("message_id", { count: "exact", head: true }).eq("project_id", id).eq("state", "pending")).count ?? 0) : 0;
   // Vendor invoices: pre-development jobs only. Vendors, consultants and architects submit; Tim reviews; clients never see them.
   const predevJob = isPredevJob(record.project.project_types);
   const invoices = canSubmitInvoices(record.tier, record.project.project_types);
@@ -24,7 +29,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const client: NavItem[] = [
     can("overview") && { href: base, label: "Overview" },
     predev && { href: `${base}/predev`, label: "Pre-development" },
-    predev && { href: `${base}/todo`, label: "To-do", count: myTodos },
+    showTodo && { href: `${base}/todo`, label: "To-do", count: myTodos },
     can("schedule") && { href: `${base}/schedule`, label: "Schedule" },
     can("logs") && { href: `${base}/logs`, label: "Daily logs & photos" },
     can("budget") && { href: `${base}/budget`, label: "Budget & billing" },
@@ -33,7 +38,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
     can("selections") && { href: `${base}/selections`, label: "Selections", count: !canSign(record.tier) ? 0 : openSelections(record).length },
     can("documents") && { href: `${base}/docs`, label: "Documents" },
     invoices && { href: `${base}/invoices`, label: "Invoices" },
-    { href: `${base}/messages`, label: "Messages" },
+    { href: `${base}/messages`, label: "Messages", count: toReply },
   ].filter(Boolean) as NavItem[];
   const builder: NavItem[] | undefined = profile.role === "builder" ? [
     { href: `${base}/manage`, label: "Needs attention" },
