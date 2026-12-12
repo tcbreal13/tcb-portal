@@ -6,7 +6,7 @@ export const PRIORITY_LABEL: Record<string, string> = { high: "High", medium: "M
 export const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
 export const isPriority = (v: unknown): v is Priority => v === "high" || v === "medium" || v === "low";
 
-export interface Todo { id: string; project_id: string; assignee_id: string; title: string; due_date: string | null; priority: Priority; done: boolean; done_at: string | null; notified_at: string | null; last_reminded_at: string | null; reminder_count: number; sort_order: number; created_at: string }
+export interface Todo { id: string; project_id: string; assignee_id: string; title: string; due_date: string | null; priority: Priority; done: boolean; done_at: string | null; notified_at: string | null; last_reminded_at: string | null; reminder_count: number; sort_order: number; created_at: string; private?: boolean }
 export interface Person { user_id: string; full_name: string; member_role: string }
 
 export const ROLE_LABEL: Record<string, string> = { builder: "TCB", client: "Client", architect: "Architect / Designer", consultant: "Consultant", vendor: "Vendor" };

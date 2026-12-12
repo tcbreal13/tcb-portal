@@ -15,8 +15,9 @@ const PRI_KIND = { high: "crit", medium: "warn", low: "idle" } as const;
 export default async function TodoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [r, { supabase, profile, user, viewAs }] = await Promise.all([requireSection(id, "predev"), getViewer()]);
-  if (!r || !(r.project.project_types ?? []).includes("Pre-Development")) notFound();
   const isBuilder = profile.role === "builder";
+  // Pre-development jobs for everyone on them; on other jobs only TCB, for its own (private) reply to-dos.
+  if (!r || (!(r.project.project_types ?? []).includes("Pre-Development") && !(isBuilder && !viewAs))) notFound();
   const { todos, people } = await loadTodos(supabase, id);
   const today = todayISO();
   const open = todos.filter((t) => !t.done);
@@ -90,6 +91,7 @@ function Item({ id, t, today, canTick, canEdit }: { id: string; t: Todo; today: 
       <TodoCheck projectId={id} todoId={t.id} done={t.done} canTick={canTick} label={t.title} />
       <div className="grow">
         <div className="t">{t.title}</div>
+        {t.private && <div className="d">Only TCB sees this. It comes off when you reply on Messages.</div>}
         {(t.due_date || t.done) && <div className="d">{t.done ? `Done${t.done_at ? ` ${fdate(t.done_at)}` : ""}` : `Due ${fdate(t.due_date)}`}</div>}
       </div>
       {late && <Pill kind="crit">Overdue</Pill>}

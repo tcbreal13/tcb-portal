@@ -3,7 +3,9 @@
 import { uploadedFiles, uploadFailures } from "@/lib/uploads";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getViewer } from "@/lib/data";
+import { notifyNewMessage, resolveReplyDrafts } from "@/lib/message-notify";
 import { todayISO, signed } from "@/lib/format";
 import { emailSelectionApproved, emailChangeOrderDecided, emailClientUploaded } from "@/lib/email";
 import { CLIENT_FOLDER, isClientPath } from "@/lib/doc-folders";
@@ -99,9 +101,22 @@ export async function removeOwnUpload(projectId: string, docId: string) {
 export async function postMessage(projectId: string, _prev: { error?: string } | null, formData: FormData) {
   const body = String(formData.get("body") ?? "").trim();
   if (!body) return { error: "Write a message first." };
-  const { supabase, user, viewAs } = await getViewer();
+  const { supabase, user, viewAs, realRole } = await getViewer();
   if (viewAs) return PREVIEW;
-  const { error } = await supabase.from("messages").insert({ project_id: projectId, sender_id: user.id, body });
-  revalidatePath(`/p/${projectId}/messages`);
-  return { error: error?.message };
+  const { data: row, error } = await supabase.from("messages").insert({ project_id: projectId, sender_id: user.id, body: body.slice(0, 8000) }).select("id").single();
+  if (error || !row) return { error: error?.message ?? "Could not send the message." };
+  // The builder replying settles any suggested reply waiting on this job and ticks off its to-do, before the page redraws.
+  if (realRole === "builder") await resolveReplyDrafts(supabase, projectId, user.id).catch((e) => console.error("resolve drafts failed", e));
+  // Emails, the suggested reply and the to-do happen after the response, so sending stays instant.
+  after(() => notifyNewMessage(projectId, row.id).catch((e) => console.error("message notify failed", e)));
+  revalidatePath(`/p/${projectId}`, "layout");
+  return {};
+}
+
+/** The builder sets a suggested reply aside without sending it. The to-do stays until a reply goes out or it is ticked off. */
+export async function dismissDraft(projectId: string, messageId: string) {
+  const { supabase, realRole, viewAs } = await getViewer();
+  if (viewAs || realRole !== "builder") return;
+  await supabase.from("message_drafts").update({ state: "dismissed", resolved_at: new Date().toISOString() }).eq("message_id", messageId).eq("project_id", projectId).eq("state", "pending");
+  revalidatePath(`/p/${projectId}`, "layout");
 }
