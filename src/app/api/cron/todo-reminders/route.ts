@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailTodoAssigned, emailTodoReminder } from "@/lib/email";
 import { sortTodos, type Priority } from "@/lib/todos";
+import { sweepUnnotifiedMessages } from "@/lib/message-notify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ const EVERY_DAYS = 3;
  * 1. Sends the request email for any open to-do that never got one (for example, items added outside the To-do page).
  * 2. Emails each person the to-dos that are still open and haven't had a request or reminder in the last three days,
  *    one email per person per job, and keeps doing so every three days until the item is ticked off.
+ * 3. Sends any job-thread message email that failed or never went out (see sweepUnnotifiedMessages).
  * Safe to call more than once: every item records its last email, so nothing is sent twice.
  */
 export async function GET(req: NextRequest) {
@@ -22,6 +24,10 @@ export async function GET(req: NextRequest) {
 
   let admin;
   try { admin = createAdminClient(); } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+
+  // First, so a problem with the to-do run below can never hold back a message email.
+  const messages = await sweepUnnotifiedMessages().catch((e) => ({ pending: 0, error: e instanceof Error ? e.message : String(e) }));
+  if (messages.error) console.error("message sweep failed", messages.error);
 
   const now = new Date();
   const cutoff = now.getTime() - EVERY_DAYS * 86400000;
@@ -70,5 +76,5 @@ export async function GET(req: NextRequest) {
     emails++; items += g.stale.length;
     for (const i of g.stale) await admin.from("todos").update({ last_reminded_at: now.toISOString(), reminder_count: i.reminder_count + 1 }).eq("id", i.id).eq("done", false);
   }
-  return NextResponse.json({ ok: true, requests, emails, items, skipped });
+  return NextResponse.json({ ok: true, requests, emails, items, skipped, messagesResent: messages.pending });
 }

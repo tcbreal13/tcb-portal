@@ -37,7 +37,7 @@ async function draftReply(admin: SupabaseClient, projectId: string, senderName: 
   const msg = await anthropic().messages.create({
     model: MODEL, max_tokens: 700, system: REPLY_SYSTEM,
     messages: [{ role: "user", content: `JOB RECORD (JSON):\n${JSON.stringify(record)}\n\nTHREAD (oldest first):\n${lines.join("\n")}\n\nDraft the builder's reply to the latest message, from ${senderName || "a portal user"}${senderRole ? ` (${senderRole})` : ""}.` }],
-  });
+  }, { timeout: 25_000, maxRetries: 0 }); // the email to Tim waits on this, so it must never hang
   const text = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   try {
     const out = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { reply?: unknown; note?: unknown };
@@ -50,9 +50,16 @@ async function draftReply(admin: SupabaseClient, projectId: string, senderName: 
  * - The builder posted: email everyone else on the job.
  * - Anyone else posted: draft a reply for the builder, put it on the builder's to-do list, and email the builder.
  * Failures are logged and never affect the message itself.
+ *
+ * Every message records when its email went out (messages.notified_at). If the email fails, or this never gets to run,
+ * the stamp stays empty and the daily job sends it again with `emailOnly` (no second draft or to-do).
  */
-export async function notifyNewMessage(projectId: string, messageId: string) {
+export async function notifyNewMessage(projectId: string, messageId: string, opts: { emailOnly?: boolean } = {}) {
   const admin = createAdminClient();
+  const stamp = async () => {
+    const { error } = await admin.from("messages").update({ notified_at: new Date().toISOString() }).eq("id", messageId);
+    if (error) console.error("message notified_at not saved", error.message);
+  };
   const [{ data: m }, { data: project }] = await Promise.all([
     admin.from("messages").select("id, body, sender_id, profiles(full_name, role)").eq("id", messageId).maybeSingle(),
     admin.from("projects").select("name").eq("id", projectId).maybeSingle(),
@@ -63,16 +70,18 @@ export async function notifyNewMessage(projectId: string, messageId: string) {
   const body = String(m.body);
 
   if (sender?.role === "builder") {
-    const { data: members } = await admin.from("project_members").select("user_id, profiles(full_name, role)").eq("project_id", projectId);
+    const { data: members, error: memErr } = await admin.from("project_members").select("user_id, profiles(full_name, role)").eq("project_id", projectId);
+    let allSent = !memErr;
     for (const mem of members ?? []) {
       const p = one(mem.profiles as unknown as Who | Who[]);
       if (mem.user_id === m.sender_id || p?.role === "builder") continue;
       try {
         const { data: u } = await admin.auth.admin.getUserById(mem.user_id);
         const to = u?.user?.email;
-        if (to) await emailMessageToMember({ to, name: p?.full_name ?? "", senderName: sender.full_name || "TCB", projectId, projectName, body });
-      } catch (e) { console.error("message email failed", e); }
+        if (to && !(await emailMessageToMember({ to, name: p?.full_name ?? "", senderName: sender.full_name || "TCB", projectId, projectName, body }))) allSent = false;
+      } catch (e) { allSent = false; console.error("message email failed", e); }
     }
+    if (allSent) await stamp();
     return;
   }
 
@@ -82,6 +91,11 @@ export async function notifyNewMessage(projectId: string, messageId: string) {
   const senderName = sender?.full_name ?? "";
 
   let draft = { reply: "", note: "" };
+  if (opts.emailOnly) {
+    // A retry: reuse whatever was drafted the first time, and leave the to-do list alone.
+    const { data: saved } = await admin.from("message_drafts").select("body, note").eq("message_id", m.id).maybeSingle();
+    draft = { reply: saved?.body ?? "", note: saved?.note ?? "" };
+  } else {
   try { draft = await draftReply(admin, projectId, senderName, roleLabel); } catch (e) { console.error("reply draft failed", e); }
 
   try {
@@ -108,6 +122,21 @@ export async function notifyNewMessage(projectId: string, messageId: string) {
     const { error: dErr } = await admin.from("message_drafts").insert({ message_id: m.id, project_id: projectId, body: draft.reply, note: draft.note || null, todo_id: todoId });
     if (dErr) console.error("reply draft save failed", dErr.message);
   } catch (e) { console.error("reply to-do/draft failed", e); }
+  }
 
-  await emailMessageToBuilder({ senderName, senderRole: roleLabel, projectId, projectName, body, draft: draft.reply, note: draft.note }).catch((e) => console.error("message email failed", e));
+  const sent = await emailMessageToBuilder({ senderName, senderRole: roleLabel, projectId, projectName, body, draft: draft.reply, note: draft.note }).catch((e) => { console.error("message email failed", e); return false; });
+  if (sent) await stamp();
+}
+
+/**
+ * Safety net, run by the daily job: any message whose email never went out is sent now.
+ * Messages from the last ten minutes are left alone, since their own notification may still be running.
+ */
+export async function sweepUnnotifiedMessages(limit = 25): Promise<{ pending: number; error?: string }> {
+  const admin = createAdminClient();
+  const before = new Date(Date.now() - 10 * 60000).toISOString();
+  const { data, error } = await admin.from("messages").select("id, project_id").is("notified_at", null).lt("created_at", before).order("created_at").limit(limit);
+  if (error) return { pending: 0, error: error.message };
+  for (const m of data ?? []) await notifyNewMessage(m.project_id, m.id, { emailOnly: true }).catch((e) => console.error("message resend failed", e));
+  return { pending: data?.length ?? 0 };
 }

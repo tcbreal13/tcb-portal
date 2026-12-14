@@ -5,6 +5,8 @@ import { Compose } from "./Compose";
 import { DraftReply } from "./DraftReply";
 
 export const metadata = { title: "Messages" };
+// Posting a message drafts a reply and sends email after the response; give that room to finish.
+export const maxDuration = 60;
 
 export default async function Messages({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
