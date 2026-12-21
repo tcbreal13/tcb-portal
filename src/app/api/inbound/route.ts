@@ -6,6 +6,7 @@ import { emailPredevSuggestion } from "@/lib/email";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+const INBOX = "permits@tcbbuilder.com";
 
 /**
  * POST /api/inbound — Resend "email.received" webhook for permits@tcbbuilder.com.
@@ -29,7 +30,13 @@ export async function POST(req: NextRequest) {
   const key = process.env.RESEND_INBOUND_KEY || process.env.RESEND_API_KEY;
   const res = await fetch(`https://api.resend.com/emails/receiving/${emailId}`, { headers: { Authorization: `Bearer ${key}` } });
   if (!res.ok) { console.error("inbound fetch failed", res.status, await res.text().catch(() => "")); return NextResponse.json({ error: "Could not fetch email" }, { status: 502 }); }
-  const m = (await res.json()) as { from?: string; to?: string[]; subject?: string; text?: string | null; html?: string | null; created_at?: string };
+  const m = (await res.json()) as { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string | null; html?: string | null; created_at?: string };
+
+  // The domain accepts mail for any name, so stray mail (e.g. newsletters to someone@tcbbuilder.com) lands here too.
+  // Only take in mail for the permits inbox. If no tcbbuilder.com address is visible at all it was BCC'd to us, so keep it.
+  const rcpts = [...(m.to ?? evt.data.to ?? []), ...(m.cc ?? []), ...(m.bcc ?? [])].map((a) => a.toLowerCase());
+  const ours = rcpts.filter((a) => a.includes(`@${INBOX.split("@")[1]}`));
+  if (ours.length && !ours.some((a) => a.includes(INBOX))) return NextResponse.json({ ok: true, skipped: "not for permits inbox" });
   const from = m.from ?? evt.data.from ?? "", subject = m.subject ?? evt.data.subject ?? "", receivedAt = m.created_at ?? evt.data.created_at ?? new Date().toISOString();
   const body = (m.text && m.text.trim()) || htmlToText(m.html ?? "");
 
