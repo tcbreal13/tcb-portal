@@ -1,23 +1,25 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyWebhook, htmlToText, extractFromEmail, type ProjectHint } from "@/lib/inbound";
 import { ensureTrack } from "@/lib/predev-server";
 import { emailPredevSuggestion } from "@/lib/email";
+import { CALLS_INBOX, bareAddress, processCall } from "@/lib/calls";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 const INBOX = "permits@tcbbuilder.com";
 
 /**
- * POST /api/inbound — Resend "email.received" webhook for permits@tcbbuilder.com.
- * Verifies the signature, fetches the body, lets Claude file it under a job + agency,
- * and stores it as a PENDING suggestion. Nothing reaches the client until Tim accepts it.
+ * POST /api/inbound — Resend "email.received" webhook for tcbbuilder.com. Verifies the signature and fetches the body, then:
+ * - permits@: lets Claude file it under a job + agency and stores it as a PENDING suggestion.
+ *   Nothing reaches the client until Tim accepts it.
+ * - calls@: phone messages and transcripts from the receptionist service. Builder-only, see lib/calls.ts.
  */
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   if (!verifyWebhook(raw, req.headers, process.env.RESEND_WEBHOOK_SECRET ?? "")) return NextResponse.json({ error: "Bad signature" }, { status: 401 });
 
-  let evt: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; subject?: string; created_at?: string } };
+  let evt: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; subject?: string; created_at?: string; received_for?: string[] } };
   try { evt = JSON.parse(raw); } catch { return NextResponse.json({ error: "Bad JSON" }, { status: 400 }); }
   if (evt.type !== "email.received" || !evt.data?.email_id) return NextResponse.json({ ok: true, skipped: evt.type });
 
@@ -30,7 +32,23 @@ export async function POST(req: NextRequest) {
   const key = process.env.RESEND_INBOUND_KEY || process.env.RESEND_API_KEY;
   const res = await fetch(`https://api.resend.com/emails/receiving/${emailId}`, { headers: { Authorization: `Bearer ${key}` } });
   if (!res.ok) { console.error("inbound fetch failed", res.status, await res.text().catch(() => "")); return NextResponse.json({ error: "Could not fetch email" }, { status: 502 }); }
-  const m = (await res.json()) as { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string | null; html?: string | null; created_at?: string };
+  const m = (await res.json()) as { from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; text?: string | null; html?: string | null; created_at?: string; received_for?: string[] | null; attachments?: { filename?: string | null }[] | null };
+
+  // Phone calls. received_for covers mail auto-forwarded from another mailbox, where To: is still the original address.
+  const sentTo = [...(m.to ?? evt.data.to ?? []), ...(m.cc ?? []), ...(m.bcc ?? []), ...(m.received_for ?? evt.data.received_for ?? [])].map(bareAddress);
+  if (sentTo.includes(CALLS_INBOX)) {
+    const { data: call, error } = await admin.from("calls").insert({
+      resend_id: emailId, received_at: m.created_at ?? evt.data.created_at ?? new Date().toISOString(),
+      from_addr: (m.from ?? evt.data.from ?? "").slice(0, 300), subject: (m.subject ?? evt.data.subject ?? "").slice(0, 500),
+      body: ((m.text && m.text.trim()) || htmlToText(m.html ?? "")).slice(0, 100000),
+      attachments: (m.attachments ?? []).map((a) => a.filename ?? "").filter(Boolean),
+    }).select("id").single();
+    if (error?.code === "23505") return NextResponse.json({ ok: true, duplicate: true });
+    if (error || !call) return NextResponse.json({ error: error?.message ?? "insert failed" }, { status: 500 }); // Resend retries
+    // Saved. Read it after answering, so a slow read can't make Resend send it again.
+    after(() => processCall(admin, call.id));
+    return NextResponse.json({ ok: true, call: true });
+  }
 
   // The domain accepts mail for any name, so stray mail (e.g. newsletters to someone@tcbbuilder.com) lands here too.
   // Only take in mail for the permits inbox. If no tcbbuilder.com address is visible at all it was BCC'd to us, so keep it.
