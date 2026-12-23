@@ -7,19 +7,19 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const SEND_HOUR = 17; // 5 PM in Los Angeles
+const SEND_HOUR = 7; // 7 AM in Los Angeles
 
 /**
- * GET /api/cron/call-digest — emails the builder everything still open from phone calls, weekdays at 5 PM.
- * Vercel's clock is UTC, so vercel.json runs this at both 00:00 and 01:00 UTC (5 PM in summer and in winter);
- * the run that isn't 5 PM in Los Angeles does nothing. call_digests makes sure a day is only sent once.
+ * GET /api/cron/call-digest — emails the builder everything still open from phone calls, weekdays at 7 AM.
+ * Vercel's clock is UTC, so vercel.json runs this at both 14:00 and 15:00 UTC (7 AM in summer and in winter);
+ * the run that isn't 7 AM in Los Angeles does nothing. call_digests makes sure a day is only sent once.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
   const hour = Number(now.toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }));
-  if (hour !== SEND_HOUR) return NextResponse.json({ ok: true, skipped: "not 5 PM in Los Angeles" });
+  if (hour !== SEND_HOUR) return NextResponse.json({ ok: true, skipped: "not 7 AM in Los Angeles" });
 
   try {
     const admin = createAdminClient();
