@@ -28,7 +28,7 @@ export default async function CallsPage() {
     <main style={{ marginTop: 22 }}>
       <div>
         <h1>Calls</h1>
-        <p className="sub">What your phone calls left you to do. Items stay here, and in the 5 PM weekday email, until you tick them off. Clients can&rsquo;t see this page.</p>
+        <p className="sub">What your phone calls left you to do. Items stay here, and in the 7 AM weekday email, until you tick them off. Clients can&rsquo;t see this page.</p>
       </div>
       <div className="stats">
         <div className="stat"><span>Urgent</span><b>{urgent.length}</b></div>

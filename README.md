@@ -51,6 +51,6 @@ npm run dev
 ## Notes
 - All data access goes through Supabase row-level security: clients can only read their own job, approve/decline their own change orders, choose selections and post messages. Everything else is builder-only.
 - Photos and documents live in private storage buckets; the portal issues one-hour signed links.
-- **Phone calls:** the receptionist service emails each message and transcript to `calls@tcbbuilder.com`. The **Calls** page (builder only) lists urgent items, call backs and to-do's until they are ticked off. Urgent calls are emailed to the builder right away; everything open is emailed at 5 PM on weekdays. Needs `supabase/021_calls.sql`, plus the Resend webhook (`RESEND_WEBHOOK_SECRET`) that permits@ already uses.
+- **Phone calls:** the receptionist service emails each message and transcript to `calls@tcbbuilder.com`. The **Calls** page (builder only) lists urgent items, call backs and to-do's until they are ticked off. Urgent calls are emailed to the builder right away; everything open is emailed at 7 AM on weekdays. Needs `supabase/021_calls.sql`, plus the Resend webhook (`RESEND_WEBHOOK_SECRET`) that permits@ already uses.
 - `ANTHROPIC_MODEL` (optional) overrides the model used for Ask Claude and drafting.
 - To use a real logo instead of the typed wordmark, add it as `public/logo.svg` and set `NEXT_PUBLIC_LOGO=/logo.svg` in Vercel.
