@@ -19,6 +19,7 @@ export default async function PortalLayout({ children }: { children: React.React
         <div className="sp" />
         <div className="btns">
           {profile.role === "builder" && <Link href="/" className="btn ghost sm">All projects</Link>}
+          {profile.role === "builder" && <Link href="/calls" className="btn ghost sm">Calls</Link>}
           <span className="who">{profile.full_name}{viewAs ? ` · viewing as ${TIERS[viewAs].label}` : profile.role === "builder" ? " · Builder" : ""}</span>
           <form action="/auth/signout" method="post"><button className="linkbtn">Sign out</button></form>
         </div>

@@ -290,3 +290,40 @@ export async function emailMessageToMember(d: { to: string; name: string; sender
       cta: { label: "Open messages", href } }),
     textVersion(`New message from ${who}`, [`Project: ${d.projectName}`, "", d.body, "", "Reply on the portal so it stays on the job record."], href));
 }
+
+/* ---------- phone calls (calls@tcbbuilder.com): to the builder only ---------- */
+const CALLS_HREF = `${SITE}/calls`;
+
+/** An urgent call just came in. Sent the moment it is read, not held for the daily summary. */
+export async function emailUrgentCall(d: { caller: string; phone: string; job: string; summary: string; items: string[]; whenISO: string }) {
+  const pairs: [string, string][] = [["Caller", esc(d.caller)], ["Phone", esc(d.phone || "Not given")], ["Job", esc(d.job || "Not matched")], ["Received", esc(when(d.whenISO))], ["Call", esc(d.summary)]];
+  if (d.items.length > 1) pairs.push(["Also urgent", d.items.slice(1).map(esc).join("<br>")]);
+  return send([BUILDER_EMAIL], `URGENT call: ${d.items[0]}`.slice(0, 180),
+    layout({ eyebrow: "Urgent call", title: d.items[0], preheader: d.summary, body: rows(pairs), cta: { label: "Open calls", href: CALLS_HREF } }),
+    textVersion(`URGENT: ${d.items[0]}`, [`Caller: ${d.caller}`, `Phone: ${d.phone || "not given"}`, `Job: ${d.job || "not matched"}`, `Received: ${when(d.whenISO)}`, d.summary, ...d.items.slice(1).map((i) => `- ${i}`)], CALLS_HREF));
+}
+
+/** A call arrived but Claude couldn't read it. It might be the urgent one, so say so right away. */
+export async function emailCallUnread(d: { subject: string; from: string; whenISO: string }) {
+  return send([BUILDER_EMAIL], `Call to read yourself: ${d.subject || "no subject"}`.slice(0, 180),
+    layout({ eyebrow: "Phone calls", title: "A call needs you to read it", preheader: d.subject,
+      body: `<p style="margin:0">This one could not be summarized, so nobody has checked whether it is urgent.</p>${rows([["Subject", esc(d.subject || "(none)")], ["From", esc(d.from)], ["Received", esc(when(d.whenISO))]])}`,
+      cta: { label: "Read the call", href: CALLS_HREF } }),
+    textVersion("A call needs you to read it", ["It could not be summarized, so nobody has checked whether it is urgent.", `Subject: ${d.subject || "(none)"}`, `From: ${d.from}`, `Received: ${when(d.whenISO)}`], CALLS_HREF));
+}
+
+export interface DigestLine { title: string; caller: string; phone: string; job: string; whenLabel: string; due: string | null }
+/** The weekday summary: everything still open, urgent first, then call backs, then to-dos. */
+export async function emailCallDigest(d: { dayLabel: string; newCalls: number; urgent: DigestLine[]; callbacks: DigestLine[]; todos: DigestLine[] }) {
+  const parts = ([["Urgent", d.urgent], ["Call backs", d.callbacks], ["To-do", d.todos]] as [string, DigestLine[]][]).filter(([, l]) => l.length);
+  const open = d.urgent.length + d.callbacks.length + d.todos.length;
+  const meta = (l: DigestLine) => [l.caller, l.phone, l.job, `called ${l.whenLabel}`, l.due ? `due ${dueLabel(l.due)}` : ""].filter(Boolean).join(" · ");
+  const calls = `${d.newCalls} new call${d.newCalls === 1 ? "" : "s"} since the last summary`;
+  const title = open ? `${open} open from your calls` : "Nothing open from your calls";
+  const section = ([h, list]: [string, DigestLine[]]) => `<div style="margin:22px 0 10px">${h === "Urgent" ? chip(h, "#F6DDDA", "#A8322A") : chip(h)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list.map((i) => `<tr><td class="ink ln" style="padding:10px 0;border-top:1px solid ${LINE};font:400 15px/1.45 ${FONT};color:${INK}"><strong>${esc(i.title)}</strong><br><span class="mu" style="color:${MUTED};font-size:13px">${esc(meta(i))}</span></td></tr>`).join("")}</table>`;
+  return send([BUILDER_EMAIL], `Calls, ${d.dayLabel}: ${d.urgent.length ? `${d.urgent.length} urgent, ` : ""}${d.callbacks.length} to call back, ${d.todos.length} to do`,
+    layout({ eyebrow: `Phone calls · ${d.dayLabel}`, title, preheader: calls, body: `<p style="margin:0">${esc(calls)}.</p>${parts.map(section).join("")}`,
+      cta: { label: "Open calls", href: CALLS_HREF }, footnote: open ? "Items stay on this list until you tick them off on the portal." : undefined }),
+    textVersion(title, [`${calls}.`, ...parts.flatMap(([h, l]) => ["", h.toUpperCase(), ...l.map((i) => `- ${i.title} (${meta(i)})`)])], CALLS_HREF));
+}
