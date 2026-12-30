@@ -8,7 +8,7 @@ export const VIEW_AS_COOKIE = "tcb_view_as";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { tierSteps } from "@/lib/insurance-tiers";
-import type { JobRecord, Profile, Project, Selection, DailyLog, Message, ScheduleTask, InsuranceClaim, InsuranceLine } from "@/lib/types";
+import type { JobRecord, Profile, Project, Selection, DailyLog, Message, ScheduleTask, InsuranceClaim, InsuranceLine, MeetingNote } from "@/lib/types";
 
 /** Signed-in user plus profile. Redirects to /login when signed out. */
 export const getViewer = cache(async () => {
@@ -109,6 +109,15 @@ export const getJobRecord = cache(async (projectId: string): Promise<JobRecord |
     tier,
   };
 });
+
+/** Meeting notes for one job. Administrators only: anyone else, and any "View as" preview, gets none. RLS enforces the same. */
+export async function getMeetingNotes(projectId: string): Promise<MeetingNote[]> {
+  const { supabase, realRole, viewAs } = await getViewer();
+  if (realRole !== "builder" || viewAs) return [];
+  const { data } = await supabase.from("meeting_notes").select("id, meeting_date, meeting_time, duration, title, summary, action_items, source, source_url")
+    .eq("project_id", projectId).order("meeting_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
+  return (data ?? []) as MeetingNote[];
+}
 
 /* ---- derived figures used by several pages and by Claude ---- */
 export function approvedTotal(r: JobRecord) {

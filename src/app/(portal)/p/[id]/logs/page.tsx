@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { requireSection } from "@/lib/data";
+import { requireSection, getMeetingNotes, getViewer } from "@/lib/data";
+import { MeetingNotes } from "@/components/MeetingNotes";
+import { deleteRow } from "../manage/actions";
 import { fweekday } from "@/lib/format";
 
 export const metadata = { title: "Daily logs" };
@@ -8,6 +10,9 @@ export default async function Logs({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const r = await requireSection(id, "logs");
   if (!r) notFound();
+  const v = await getViewer();
+  const isAdmin = v.realRole === "builder" && !v.viewAs;
+  const notes = isAdmin ? await getMeetingNotes(id) : [];
   return (
     <>
       <div><h1>Daily logs &amp; photos</h1><p className="sub">Posted from the site at the end of each working day.</p></div>
@@ -30,6 +35,7 @@ export default async function Logs({ params }: { params: Promise<{ id: string }>
           )}
         </div>
       ))}
+      {isAdmin && <MeetingNotes notes={notes} onDelete={(noteId) => deleteRow.bind(null, id, "meeting_notes", noteId)} />}
     </>
   );
 }

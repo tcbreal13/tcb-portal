@@ -16,6 +16,7 @@ export interface ScheduleTask {
 }
 export interface LookaheadItem { id: string; item_date: string; body: string }
 export interface DailyLog { id: string; log_date: string; weather: string; crew: string; note: string; photos: LogPhoto[] }
+export interface MeetingNote { id: string; meeting_date: string; meeting_time: string; duration: string; title: string; summary: string; action_items: { title: string; who?: string }[]; source: string; source_url: string }
 export interface LogPhoto { id: string; log_id: string; storage_path: string; caption: string; url?: string }
 export interface BudgetLine { id: string; category: string; budget: number; billed: number; sort_order: number }
 export interface PayApp {

@@ -53,7 +53,7 @@ export async function savePhase(id: string, _p: R, f: FormData): Promise<R> {
   bust(id);
   return error ? { error: error.message } : { ok: "Saved." };
 }
-export async function deleteRow(id: string, table: "phases" | "lookahead_items" | "daily_logs" | "budget_lines" | "pay_apps" | "change_orders" | "selections" | "documents" | "updates" | "messages" | "insurance_lines", rowId: string) {
+export async function deleteRow(id: string, table: "phases" | "lookahead_items" | "daily_logs" | "budget_lines" | "pay_apps" | "change_orders" | "selections" | "documents" | "updates" | "messages" | "insurance_lines" | "meeting_notes", rowId: string) {
   const { supabase } = await requireBuilder();
   if (table === "documents") {
     const { data } = await supabase.from("documents").select("storage_path").eq("id", rowId).maybeSingle();
