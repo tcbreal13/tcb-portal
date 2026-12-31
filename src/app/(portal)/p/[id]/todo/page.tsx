@@ -31,7 +31,7 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
     <>
       <div>
         <h1>To-do</h1>
-        <p className="sub">Who owes what to keep approvals moving, highest priority first. Everyone on this job sees every list; tick off your own items as you finish them.</p>
+        <p className="sub">Who owes what to keep approvals moving, highest priority first. Everyone on this job sees every list and can add items to any of them; tick off your own as you finish them.</p>
       </div>
 
       <div className="stats">
@@ -56,11 +56,11 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
             </div>
             <div className="rows">
               {list.length === 0 && <p className="note" style={{ margin: "4px 0 0" }}>Nothing assigned yet.</p>}
-              {list.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs && (isBuilder || isMe)} canEdit={isBuilder && !viewAs} />)}
+              {list.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs && (isBuilder || isMe)} canEdit={isBuilder && !viewAs} canRemove={!viewAs && (isBuilder || (t.created_by === user.id && !t.done && !t.private))} />)}
             </div>
-            {isBuilder && !viewAs && (
+            {!viewAs && (
               <details style={{ marginTop: 10 }}>
-                <summary className="linkbtn" style={{ listStyle: "none" }}>Add an item for {p.full_name.split(" ")[0] || "this person"}</summary>
+                <summary className="linkbtn" style={{ listStyle: "none" }}>{isMe ? "Add an item to your list" : `Add an item for ${p.full_name.split(" ")[0] || "this person"}`}</summary>
                 <AdminForm action={addTodo.bind(null, id, p.user_id)} submit="Add" reset>
                   <label>What needs doing</label><input name="title" type="text" required maxLength={300} placeholder="Sign and return the Environmental Protection Measures sheet" />
                   <div className="grid2">
@@ -77,14 +77,14 @@ export default async function TodoPage({ params }: { params: Promise<{ id: strin
       {isBuilder && orphans.length > 0 && (
         <section className="panel">
           <h2>No longer on this job</h2>
-          <div className="rows">{orphans.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs} canEdit={!viewAs} />)}</div>
+          <div className="rows">{orphans.map((t) => <Item key={t.id} id={id} t={t} today={today} canTick={!viewAs} canEdit={!viewAs} canRemove={!viewAs} />)}</div>
         </section>
       )}
     </>
   );
 }
 
-function Item({ id, t, today, canTick, canEdit }: { id: string; t: Todo; today: string; canTick: boolean; canEdit: boolean }) {
+function Item({ id, t, today, canTick, canEdit, canRemove }: { id: string; t: Todo; today: string; canTick: boolean; canEdit: boolean; canRemove: boolean }) {
   const late = !t.done && !!t.due_date && t.due_date < today;
   return (
     <div className={`row todo${t.done ? " done" : ""}`}>
@@ -98,7 +98,7 @@ function Item({ id, t, today, canTick, canEdit }: { id: string; t: Todo; today: 
       {canEdit && !t.done
         ? <PrioritySelect projectId={id} todoId={t.id} value={t.priority} />
         : <Pill kind={t.done ? "idle" : PRI_KIND[t.priority] ?? "warn"}>{PRIORITY_LABEL[t.priority] ?? "Medium"}</Pill>}
-      {canEdit && <DeleteButton onDelete={deleteTodo.bind(null, id, t.id)} label="Remove" />}
+      {canRemove && <DeleteButton onDelete={deleteTodo.bind(null, id, t.id)} label="Remove" />}
     </div>
   );
 }

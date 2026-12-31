@@ -10,10 +10,15 @@ import { isPriority, type Priority } from "@/lib/todos";
 type R = { error?: string; ok?: string } | null;
 const bust = (id: string) => revalidatePath(`/p/${id}`, "layout");
 
-/** Tim adds an item to one person's list. */
+/** Anyone on a pre-development job adds an item to a list on that job. The database checks they are on the job; only Tim can add on other jobs. */
 export async function addTodo(projectId: string, assigneeId: string, _p: R, f: FormData): Promise<R> {
-  const { supabase, user, viewAs } = await requireBuilder();
+  const { supabase, user, profile, viewAs } = await getViewer();
   if (viewAs) return { error: "You're previewing — nothing is saved." };
+  if (profile.role !== "builder") {
+    // Participants add items on pre-development jobs only; the database also checks they are on the job.
+    const { data: job } = await supabase.from("projects").select("project_types").eq("id", projectId).maybeSingle();
+    if (!((job?.project_types ?? []) as string[]).includes("Pre-Development")) return { error: "To-do lists are only open on pre-development jobs." };
+  }
   const title = str(f, "title").slice(0, 300);
   if (!title) return { error: "Write what needs doing." };
   const due = dateOrNull(f, "due_date");
@@ -52,8 +57,10 @@ export async function setTodoPriority(projectId: string, todoId: string, priorit
   bust(projectId);
 }
 
+/** Tim removes any item; a participant can remove an open item they added themselves (enforced by the database). */
 export async function deleteTodo(projectId: string, todoId: string) {
-  const { supabase } = await requireBuilder();
+  const { supabase, viewAs } = await getViewer();
+  if (viewAs) return;
   await supabase.from("todos").delete().eq("id", todoId).eq("project_id", projectId);
   bust(projectId);
 }
