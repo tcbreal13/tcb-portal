@@ -107,7 +107,18 @@ export async function acceptActivity(projectId: string, activityId: string, _p: 
   try {
     const trackId = agency ? await ensureTrack(supabase, projectId, agency) : a.track_id;
     if (!trackId) return { error: "Pick which agency this belongs to." };
-    if (applyUpdates) await applyProposed(supabase, projectId, trackId, (a.proposed ?? {}) as Proposed);
+    if (applyUpdates) {
+      const p = (a.proposed ?? {}) as Proposed;
+      await applyProposed(supabase, projectId, trackId, p);
+      // To-dos the email completes (ones TCB's own reply already ticked are not in this list).
+      const todoIds = Array.isArray(p.todos_done) ? p.todos_done.map((t) => t?.id).filter((x): x is string => typeof x === "string") : [];
+      if (todoIds.length) await supabase.from("todos").update({ done: true, done_at: new Date().toISOString(), done_by: user.id }).in("id", todoIds).eq("project_id", projectId).eq("done", false);
+      // Asks in the email become items on the accepting builder's own list (private: TCB only).
+      const fresh = (Array.isArray(p.todos_new) ? p.todos_new : []).filter((t) => t && typeof t.title === "string" && t.title.trim()).slice(0, 5);
+      if (fresh.length) await supabase.from("todos").insert(fresh.map((t, i) => ({
+        project_id: projectId, assignee_id: user.id, created_by: user.id, title: t.title.trim().slice(0, 300), due_date: isoOrNull(t.due_date), priority: "medium", private: true, sort_order: i,
+      })));
+    }
     const { error } = await supabase.from("predev_activity").update({
       state: "accepted", summary, track_id: trackId, activity_date: dateOrNull(f, "activity_date") ?? a.activity_date, decided_by: user.id, decided_at: new Date().toISOString(),
     }).eq("id", activityId);

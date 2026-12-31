@@ -11,7 +11,7 @@ export function UnsortedEmails({ emails, projects }: { emails: InboundRow[]; pro
   return (
     <div className="panel" style={{ borderColor: "var(--accent-ink)" }}>
       <h2>Agency emails to file <span className="count">{emails.length}</span></h2>
-      <p className="sub" style={{ marginBottom: 6 }}>Sent to permits@tcbbuilder.com but not matched to a job{emails.some((e) => e.status === "ignored") ? " (or Claude thought they weren't about permits)" : ""}.</p>
+      <p className="sub" style={{ marginBottom: 6 }}>Sent to permits@ or tim@tcbbuilder.com but not matched to a job{emails.some((e) => e.status === "ignored") ? " (or Claude thought they weren't about a job)" : ""}.</p>
       {emails.map((e) => (
         <details className="panel" key={e.id} style={{ marginBottom: 8 }}>
           <summary>{e.subject || "(no subject)"} <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>— {e.from_addr} · {fshort(e.received_at.slice(0, 10))}{e.status === "ignored" ? " · looked unrelated" : ""}</span></summary>

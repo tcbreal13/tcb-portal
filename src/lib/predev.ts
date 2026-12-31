@@ -10,6 +10,12 @@ export const AGENCIES = [
 ] as const;
 export type AgencyKey = (typeof AGENCIES)[number]["key"];
 
+/** The two addresses mail can be copied to. Permits is for agency mail; the project inbox takes anything about a job, in any phase. */
+export const PERMITS_INBOX = "permits@tcbbuilder.com";
+export const PROJECT_INBOX = "tim@tcbbuilder.com";
+/** Where project-inbox mail goes when it fits none of the job's tracks. */
+export const GENERAL_TRACK = { key: "custom-general", label: "Project correspondence" } as const;
+
 export const PREDEV_STATUSES = [
   ["not_started", "Not started", "idle"],
   ["preparing", "Preparing submittal", "info"],
@@ -38,6 +44,12 @@ export interface Proposed {
   contact?: { name?: string; email?: string; phone?: string };
   fee_requested?: { description?: string; amount?: number; date?: string };
   fee_paid?: { description?: string; amount?: number; date?: string };
+  /** Open to-dos this email completes, ticked when Tim accepts the suggestion. */
+  todos_done?: { id: string; title: string }[];
+  /** To-dos already ticked when the email arrived (TCB's own to-do, email sent by TCB). For the record only. */
+  todos_ticked?: { id: string; title: string }[];
+  /** Asks in the email that are not on the list yet. Added to the accepting builder's list on accept. */
+  todos_new?: { title: string; due_date: string | null }[];
 }
 
 /** Every agency track for a job, filling in unsaved defaults so the page always shows all five. */

@@ -24,11 +24,22 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const invoices = canSubmitInvoices(record.tier, record.project.project_types);
   const toReview = predevJob && profile.role === "builder" ? await invoicesToReview(supabase, id) : 0;
 
+  // Jobs past pre-development: once mail has been filed on the job (tim@ / permits@), TCB gets the same tracker page. Builder only.
+  let tracker = false, trackerPending = 0;
+  if (isBuilder && !predev) {
+    const [all, waiting] = await Promise.all([
+      supabase.from("predev_activity").select("id", { count: "exact", head: true }).eq("project_id", id).neq("state", "rejected"),
+      supabase.from("predev_activity").select("id", { count: "exact", head: true }).eq("project_id", id).eq("state", "pending"),
+    ]);
+    tracker = (all.count ?? 0) > 0; trackerPending = waiting.count ?? 0;
+  }
+
   // Only the sections this viewer may see (builders see all). Messages are always on. "Ask Claude" is off for now.
   const can = (k: string) => record.access.includes(k);
   const client: NavItem[] = [
     can("overview") && { href: base, label: "Overview" },
     predev && { href: `${base}/predev`, label: "Pre-development" },
+    tracker && { href: `${base}/predev`, label: "Tracker", count: trackerPending },
     showTodo && { href: `${base}/todo`, label: "To-do", count: myTodos },
     can("schedule") && { href: `${base}/schedule`, label: "Schedule" },
     can("logs") && { href: `${base}/logs`, label: "Daily logs & photos" },

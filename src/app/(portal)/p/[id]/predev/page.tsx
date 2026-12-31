@@ -19,6 +19,8 @@ function proposedLines(p: Proposed): string[] {
   if (p.contact && (p.contact.name || p.contact.email || p.contact.phone)) out.push(`Contact → ${[p.contact.name, p.contact.email, p.contact.phone].filter(Boolean).join(" · ")}`);
   if (p.fee_requested) out.push(`Fee requested → ${p.fee_requested.description ?? "Fee"} ${money(p.fee_requested.amount ?? null)}${p.fee_requested.date ? ` (${fshort(p.fee_requested.date)})` : ""}`);
   if (p.fee_paid) out.push(`Fee paid → ${money(p.fee_paid.amount ?? null)}${p.fee_paid.date ? ` on ${fshort(p.fee_paid.date)}` : ""}`);
+  for (const t of p.todos_done ?? []) out.push(`Tick off to-do → ${t.title}`);
+  for (const t of p.todos_new ?? []) out.push(`Add to my to-do list → ${t.title}${t.due_date ? ` (due ${fshort(t.due_date)})` : ""}`);
   return out;
 }
 
@@ -65,7 +67,7 @@ export default async function Predev({ params }: { params: Promise<{ id: string 
           <div className="row nt">
             <div className="grow">
               <h2 style={{ margin: 0 }}>{pending ? `${pending} email ${pending === 1 ? "update" : "updates"} waiting for you` : "Email updates"}</h2>
-              <div className="d" style={{ fontSize: 13.5, color: "var(--muted)" }}>Forward or CC agency emails to <b>permits@tcbbuilder.com</b>. Claude files each one under the right job and agency and drafts the update — nothing posts or changes until you accept it below.</div>
+              <div className="d" style={{ fontSize: 13.5, color: "var(--muted)" }}>Forward or CC agency emails to <b>permits@tcbbuilder.com</b>, and anything else about a job to <b>tim@tcbbuilder.com</b>. Claude files each one under the right job and track, drafts the update and lists any to-do&rsquo;s it adds or completes — nothing posts or changes until you accept it below, except that copying one of your own replies ticks your matching to-do straight away.</div>
             </div>
           </div>
         </div>
