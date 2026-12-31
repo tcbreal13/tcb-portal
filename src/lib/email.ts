@@ -132,6 +132,16 @@ export async function emailChangeOrderDecided(d: DecisionEmail & { code: string;
   await Promise.all(jobs);
 }
 
+/** A change order is waiting for the client: tell them it is ready to review on the portal. */
+export async function emailChangeOrderReady(d: { to: string; name: string; projectId: string; projectName: string; code: string; title: string; amountLabel: string }) {
+  const href = `${SITE}/p/${d.projectId}/changes`;
+  return send([d.to], `Proposal ready to review — ${d.projectName}`.slice(0, 180),
+    layout({ eyebrow: d.projectName, title: "A proposal is ready for your review", preheader: `${d.title} · ${d.amountLabel}`,
+      body: `<p style="margin:0 0 4px">Hi ${first(d.name)}, a new proposal is ready for you to view on the portal:</p>${rows([["Project", esc(d.projectName)], ["Change order", `<strong>${esc(d.code)}</strong> — ${esc(d.title)}`], ["Amount", esc(d.amountLabel)], ["Status", chip("Waiting for your review")]])}<p style="margin:0">Open it to read the scope and pricing, then approve or decline. The full proposal is under Documents. If you have questions, message Tim on the portal or reply to this email.</p>`,
+      cta: { label: "Review the proposal", href } }),
+    textVersion("A proposal is ready for your review", [`Project: ${d.projectName}`, `${d.code} — ${d.title}`, `Amount: ${d.amountLabel}`, "", "Open the portal to read the scope and pricing, then approve or decline. The full proposal is under Documents."], href));
+}
+
 /** Client shared files: heads-up to Tim only. */
 export async function emailClientUploaded(d: { clientEmail: string | null | undefined; clientName: string; projectId: string; projectName: string; titles: string[] }) {
   const list = `<ul style="margin:12px 0 0;padding-left:20px">${d.titles.map((t) => `<li style="margin:4px 0">${esc(t)}</li>`).join("")}</ul>`;
