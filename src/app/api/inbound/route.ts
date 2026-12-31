@@ -14,8 +14,8 @@ const INBOX = PERMITS_INBOX;
  * POST /api/inbound — Resend "email.received" webhook for tcbbuilder.com. Verifies the signature and fetches the body, then:
  * - permits@: lets Claude file it under a job + agency and stores it as a PENDING suggestion.
  *   Nothing reaches the client until Tim accepts it.
- * - tim@ (the project inbox): the same, for any correspondence about a job in any phase. Mail that fits none of the
- *   job's tracks goes under "Project correspondence".
+ * - tim@ (the project inbox): the same, for any correspondence about a job in any phase, but without the heads-up email
+ *   to Tim. Mail that fits none of the job's tracks goes under "Project correspondence".
  * - Both: a to-do the email completes is ticked (straight away when TCB sent the email and the to-do is TCB's own,
  *   otherwise on accept), and asks aimed at Tim are offered as new to-dos on accept.
  * - calls@: phone messages and transcripts from the receptionist service. Builder-only, see lib/calls.ts.
@@ -127,6 +127,8 @@ export async function POST(req: NextRequest) {
 
   const projectName = (projects ?? []).find((p) => p.id === ex.project_id)?.name ?? null;
   const trackLabel = ex.agency ? (tracks ?? []).find((t) => t.project_id === ex.project_id && t.agency === ex.agency)?.label ?? AGENCIES.find((a) => a.key === ex.agency)?.label ?? (ex.agency === GENERAL_TRACK.key ? GENERAL_TRACK.label : ex.agency) : null;
-  await emailPredevSuggestion({ projectId: ex.project_id, projectName, agency: trackLabel, summary: ex.summary, from, subject, todosTicked: ticked.map((t) => t.title), todosWaiting: waiting.map((t) => t.title) }).catch((e) => console.error(e));
+  // Heads-up email to Tim: permits@ only. Mail to the project inbox (tim@) is mostly Tim's own correspondence that he
+  // copied in, so it is filed quietly and waits on the portal for review.
+  if (inbox === "permits") await emailPredevSuggestion({ projectId: ex.project_id, projectName, agency: trackLabel, summary: ex.summary, from, subject, todosTicked: ticked.map((t) => t.title), todosWaiting: waiting.map((t) => t.title) }).catch((e) => console.error(e));
   return NextResponse.json({ ok: true, project: ex.project_id, agency: ex.agency, todos_ticked: ticked.length });
 }
