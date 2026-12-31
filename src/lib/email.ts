@@ -188,14 +188,21 @@ export async function emailActivation(d: { fullName: string; email: string; link
 }
 
 /** An agency email was filed as a suggestion (or couldn't be matched): heads-up to Tim to review. */
-export async function emailPredevSuggestion(d: { projectId: string | null; projectName: string | null; agency: string | null; summary: string; from: string; subject: string }) {
+export async function emailPredevSuggestion(d: { projectId: string | null; projectName: string | null; agency: string | null; summary: string; from: string; subject: string; todosTicked?: string[]; todosWaiting?: string[] }) {
   const href = d.projectId ? `${SITE}/p/${d.projectId}/predev` : `${SITE}/`;
-  const title = d.projectId ? "Agency email ready to review" : "Agency email needs a job";
-  await send([BUILDER_EMAIL], `[Portal] ${d.projectName ?? "Unsorted"}: ${d.subject || "agency email"}`,
+  const title = d.projectId ? "Email ready to review" : "Email needs a job";
+  const ticked = d.todosTicked ?? [], waiting = d.todosWaiting ?? [];
+  const todoRows: [string, string][] = [];
+  if (ticked.length) todoRows.push(["To-do ticked off", ticked.map(esc).join("<br>")]);
+  if (waiting.length) todoRows.push(["To-do to tick on accept", waiting.map(esc).join("<br>")]);
+  const closing = ticked.length
+    ? "The to-do above is already ticked off. Nothing else has changed on the job yet. Open it to accept, edit or reject the timeline entry."
+    : "Nothing has changed on the job yet. Open it to accept, edit or reject.";
+  await send([BUILDER_EMAIL], `[Portal] ${d.projectName ?? "Unsorted"}: ${d.subject || "email"}`,
     layout({ eyebrow: "Pre-development", title, preheader: d.summary,
-      body: rows([["Job", esc(d.projectName ?? "Not matched — pick one on the portal")], ["Agency", esc(d.agency ?? "Not sure — pick one")], ["From", esc(d.from)], ["Subject", esc(d.subject)], ["Drafted entry", esc(d.summary)]]) + `<p style="margin:0">Nothing has changed on the job yet. Open it to accept, edit or reject.</p>`,
+      body: rows([["Job", esc(d.projectName ?? "Not matched — pick one on the portal")], ["Track", esc(d.agency ?? "Not sure — pick one")], ["From", esc(d.from)], ["Subject", esc(d.subject)], ["Drafted entry", esc(d.summary)], ...todoRows]) + `<p style="margin:0">${closing}</p>`,
       cta: { label: d.projectId ? "Review on the portal" : "File it", href } }),
-    textVersion(title, [`Job: ${d.projectName ?? "not matched"}`, `Agency: ${d.agency ?? "not sure"}`, `From: ${d.from}`, `Subject: ${d.subject}`, `Draft: ${d.summary}`], href));
+    textVersion(title, [`Job: ${d.projectName ?? "not matched"}`, `Track: ${d.agency ?? "not sure"}`, `From: ${d.from}`, `Subject: ${d.subject}`, `Draft: ${d.summary}`, ...ticked.map((t) => `To-do ticked off: ${t}`), ...waiting.map((t) => `To-do to tick on accept: ${t}`)], href));
 }
 
 /* ---------- vendor invoices (pre-development jobs) ---------- */
